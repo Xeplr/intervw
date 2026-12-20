@@ -71,6 +71,10 @@ register(require('@xeplr/actions').builtins.drivePersonalUpload);
 // (routes/candidateForm.js), which names the round (ctx.user.inviteId); the
 // bucket is the one the interview's "Store recordings in" names, and the key
 // the same one the server's own upload used (interviews/index.js storedStraight).
+// STRAIGHT TO DRIVE (2026-12-18, approved): the same function, unchanged here —
+// when the interview stores in Google Drive, @xeplr/factory 3.9.3 makes a Drive
+// link (@xeplr/actions drive-upload-link) named "<folder> — <fileName>", the
+// name the server's Drive upload used.
 var interviews = require('../interviews');
 async function recordingOf(ctx) {
   var invite = await interviews.inviteById(ctx.user && ctx.user.inviteId);

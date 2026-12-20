@@ -65,6 +65,14 @@
         "pageSize": 20,
         "actions": [],
         "rowsFrom": "rolloutCandidates",
+        "kpis": [
+          { "key": "not_started", "label": "Not started yet", "tone": "warning" },
+          { "key": "gave", "label": "Gave interview", "tone": "success" },
+          { "key": "selected", "label": "Selected", "tone": "success" },
+          { "key": "rejected", "label": "Rejected", "tone": "danger" },
+          { "key": "next_round", "label": "Next round", "tone": "accent" },
+          { "key": "hold_retake", "label": "On hold / Retake", "tone": "violet" }
+        ],
         "editScreen": "interview_invite_view",
         "openIn": "popup",
         "rowOpen": true,
@@ -79,7 +87,7 @@
           },
           {
             "field": "status",
-            "label": "Interview",
+            "label": "Status",
             "text": "statusText"
           },
           {
@@ -95,6 +103,11 @@
             "label": "Result",
             "text": "resultText",
             "toneFrom": "resultTone"
+          },
+          {
+            "field": "feedback",
+            "label": "Feedback",
+            "sortable": false
           }
         ],
         "empty": "No candidates in this rollout."

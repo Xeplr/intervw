@@ -188,46 +188,17 @@
                 "value": "started"
               }
             ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "actions",
-      "type": "buttons",
-      "x": 0.04,
-      "y": 0.56,
-      "w": 0.92,
-      "h": 0.08,
-      "z": 3,
-      "props": {
-        "buttons": [
-          {
-            "id": "sendAgain",
-            "label": "Send the recording again",
-            "action": "candidateAction",
-            "params": {
-              "do": "retry_upload"
-            },
-            "when": [
-              {
-                "field": "storageStatus",
-                "op": "eq",
-                "value": "failed"
-              }
-            ],
-            "variant": "primary"
           },
           {
             "id": "newLink",
-            "label": "Another attempt (new round)",
+            "label": "Allow retake",
             "action": "candidateAction",
             "params": {
               "do": "new_link"
             },
             "ask": {
-              "title": "Give this candidate another attempt?",
-              "message": "A new round is made with its own link. This one — its video and result — stays as it is.",
+              "title": "Allow this candidate to retake the interview?",
+              "message": "They get a new link for the same interview. This attempt, its video and result, stay as they are.",
               "note": "Why (optional, kept in the timeline)"
             },
             "disabledWhen": [
@@ -237,9 +208,32 @@
                 "value": "started"
               }
             ]
+          },
+          {
+            "id": "sendRejection",
+            "label": "Send rejection email",
+            "action": "candidateAction",
+            "params": {
+              "do": "send_rejection"
+            },
+            "ask": {
+              "title": "Send the rejection email?",
+              "message": "The candidate gets the \"Rejection\" email (Email templates) now."
+            },
+            "when": [
+              {
+                "field": "status",
+                "op": "neq",
+                "value": "invited"
+              },
+              {
+                "field": "status",
+                "op": "neq",
+                "value": "started"
+              }
+            ]
           }
-        ],
-        "title": ""
+        ]
       }
     },
     {

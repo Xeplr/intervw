@@ -82,7 +82,11 @@ test('a company changes it in the designer: its own copy; every other company ke
   assert.equal((await email.renderTemplate('Interview invitation', VALUES, { mtId1: 'acme', strict: false })).subject, 'Acme would like to meet you, Asha');
   assert.equal((await email.renderTemplate('Interview invitation', VALUES, { mtId1: 'globex', strict: false })).subject, 'Your interview with Acme', 'globex still gets the default (its own company name filled in)');
   var list = (await (await call('GET', '/email-templates', 'globex')).json()).dataArray;
-  assert.deepEqual(list.map(function(x) { return x.subject; }), ['Your interview with {{companyName}}']);
+  // assert.deepEqual(list.map(function(x) { return x.subject; }), ['Your interview with {{companyName}}']);
+  // The "Rejection" email (migrations-email/hirix_email_0002_rejection.sql) is a default too.
+  // assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Your application with {{companyName}}', 'Your interview with {{companyName}}']);
+  // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
+  assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
 });
 
 test('no company chosen, or no permission: refused before any template is read', async function(t) {

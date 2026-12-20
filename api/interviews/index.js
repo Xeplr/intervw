@@ -528,6 +528,10 @@ async function sendRecording(candidateId) {
  * and removes the empty local file start() made. No fallback: a video S3
  * refused is not sent anywhere else (the user's choice).
  */
+// STRAIGHT TO DRIVE (2026-12-18, approved): the storages whose recorder sends
+// the whole video itself (routes/interviewSession.js sessionScreen).
+var STRAIGHT_STORAGE = ['s3', 'google_drive', 'google_drive_personal'];
+
 async function storedStraight(inviteId, uploaded) {
   var k = await knex();
   var candidate = await inviteById(inviteId);
@@ -535,9 +539,28 @@ async function storedStraight(inviteId, uploaded) {
   try {
     var interview = await interviewById(candidate.interviewId);
     var login = interview && interview.storageId ? await require('@xeplr/connections').resolveConnection(interview.storageId) : null;
-    if (!login || !login.bucket) throw new Error('The S3 connection the video was sent to could not be opened.');
-    var key = [String(login.prefix || '').replace(/^\/+|\/+$/g, ''), slug(interview.name), storedName(candidate, interview)].filter(Boolean).join('/');
-    var where = { text: 's3://' + login.bucket + '/' + key, href: s3ConsoleUrl(login.bucket, login.region, key) };
+    // if (!login || !login.bucket) throw new Error('The S3 connection the video was sent to could not be opened.');
+    // var key = [String(login.prefix || '').replace(/^\/+|\/+$/g, ''), slug(interview.name), storedName(candidate, interview)].filter(Boolean).join('/');
+    // var where = { text: 's3://' + login.bucket + '/' + key, href: s3ConsoleUrl(login.bucket, login.region, key) };
+    // STRAIGHT TO DRIVE (2026-12-18): a Drive interview's video went to Drive.
+    // Google is asked for the file (xeplr's driveUploadLink.fileNamed), by the
+    // name the link used ("<interview> — <name>", uploadLinkFunction's folder +
+    // fileName, the same name sendRecording gives it); the browser's word is
+    // not taken for it. A "Sign in with Google" one keeps its file id
+    // (where.drive) so the candidate's page plays it, as sendRecording does.
+    var where;
+    if (login && !login.bucket && (login.key || login.clientId || login.refreshToken)) {
+      var driveName = slug(interview.name) + ' — ' + storedName(candidate, interview);
+      var file = await actions.builtins.driveUploadLink.fileNamed(login, driveName);
+      if (!file) throw new Error('The video did not reach Google Drive ("' + driveName + '" is not in the folder).');
+      where = { text: 'Google Drive: ' + (file.name || driveName), href: file.webViewLink || ('https://drive.google.com/file/d/' + file.id + '/view') };
+      if (!login.key) where.drive = file.id;
+      if (file.bytes != null) uploaded = Object.assign({}, uploaded, { bytes: file.bytes });
+    } else {
+      if (!login || !login.bucket) throw new Error('The S3 connection the video was sent to could not be opened.');
+      var key = [String(login.prefix || '').replace(/^\/+|\/+$/g, ''), slug(interview.name), storedName(candidate, interview)].filter(Boolean).join('/');
+      where = { text: 's3://' + login.bucket + '/' + key, href: s3ConsoleUrl(login.bucket, login.region, key) };
+    }
     await scoped(k('interview_invites')).where({ id: inviteId }).update({ storageStatus: 'stored', storedAt: JSON.stringify(where), storageError: null, bytes: Number(uploaded && uploaded.bytes) || 0, recordModifiedDate: new Date() });
     await addEvent(inviteId, 'stored', null, { where: where.text, straight: true });
     await touchCandidate(candidate.candidateId);
@@ -695,6 +718,7 @@ module.exports = {
   finish: finish,
   sendRecording: sendRecording,
   storedStraight: storedStraight,
+  STRAIGHT_STORAGE: STRAIGHT_STORAGE,
   storageTypeOf: storageTypeOf,
   storedName: storedName,
   scoped: scoped,

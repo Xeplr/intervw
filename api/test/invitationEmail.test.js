@@ -131,7 +131,11 @@ test('an interview offers this company\'s emails; "Make a copy…" makes another
   if (skip) return t.skip(skip);
   var offered = await call('GET', '/fields/interview_edit/invitationEmail/options');
   assert.equal(offered.status, 200, JSON.stringify(offered.body));
-  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation']);
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation']);
+  // The "Rejection" email (migrations-email/hirix_email_0002_rejection.sql) is a default too.
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Rejection']);
+  // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
+  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Rejection']);
 
   var rows = await call('GET', '/rows/email_template_list');
   var invitation = rows.body.dataArray[0].rows.find(function(r) { return r.name === 'Interview invitation'; });
@@ -147,7 +151,11 @@ test('an interview offers this company\'s emails; "Make a copy…" makes another
   assert.equal(own.mtId1, COMPANY, 'the copy is this company\'s');
   await store.save({ id: own.id, name: own.name, document: Object.assign({}, own.document, { subject: 'Campus drive at {{companyName}}' }) });
   offered = await call('GET', '/fields/interview_edit/invitationEmail/options');
-  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation']);
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation']);
+  // The "Rejection" email (migrations-email/hirix_email_0002_rejection.sql) is a default too.
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Rejection']);
+  // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
+  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Rejection']);
 
   var picked = await anInterview('Campus invite');
   var before = smtp.messages.length;

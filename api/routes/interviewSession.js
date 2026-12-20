@@ -68,7 +68,11 @@ async function sessionScreen(interview) {
   var doc = published ? published.document : require('../screens/interview_session/interview-session.screen.json');
   // Straight to storage (the recorder's uploadFrom) only when the interview
   // stores in S3 — a Google Drive interview keeps sending its pieces here.
-  var s3 = await interviews.storageTypeOf(interview) === 's3';
+  // var s3 = await interviews.storageTypeOf(interview) === 's3';
+  // STRAIGHT TO DRIVE (2026-12-18, approved): S3 and both Google Drive
+  // connections — @xeplr/factory 3.9.3 uploadLinkFunction makes a Drive link
+  // too (@xeplr/actions drive-upload-link). Any other storage keeps the pieces.
+  var s3 = interviews.STRAIGHT_STORAGE.indexOf(await interviews.storageTypeOf(interview)) !== -1;
   return Object.assign({}, doc, {
     nodes: doc.nodes.map(function(n) {
       if (n.type !== 'recorder') return n;
