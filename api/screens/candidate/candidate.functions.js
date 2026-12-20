@@ -4,11 +4,18 @@
 // Loaded by functions/index.js. The interview link itself, the recording and
 // sending it to storage are api/interviews.
 
-var { register } = require('@xeplr/actions');
+// var { register } = require('@xeplr/actions');
+var { register, runAction, builtins } = require('@xeplr/actions');
 // factory.table(name): another table, this company's rows only (ctx.db() in a
 // screen event is this form's own table).
 var factory = require('@xeplr/factory');
 var interviews = require('../../interviews');
+// THE REJECTION EMAIL (2026-12-19): the "Rejection" template of @xeplr/email's
+// store (the company's own copy from Email templates, else the default,
+// migrations-email/hirix_email_0002_rejection.sql), sent with @xeplr/actions'
+// sendEmail — the same way a rollout sends its invitation.
+var email = require('@xeplr/email');
+var REJECTION_EMAIL = 'Rejection';
 
 // Written by the server only — the recorder, the storage, these functions.
 // The form loads them (hidden) and sends them back; a save never changes them.
@@ -192,6 +199,8 @@ var EVENT_WORDS = {
   'store-failed': function(d) { return 'Could not store the recording: ' + (d && d.reason); },
   'new-link': function(d) { return 'New link issued' + (d && d.by ? ' by ' + d.by : '') + (d && d.note ? ': ' + d.note : ''); },
   reminded: function(d) { return 'Reminded by email' + (d && d.by ? ' by ' + d.by : ''); },
+  'remind-failed': function(d) { return '⚠ The reminder email was not sent' + (d && d.reason ? ': ' + d.reason : ''); },
+  'rejection-sent': function(d) { return 'Rejection email sent' + (d && d.by ? ' (by ' + d.by + ')' : ''); },
   'send-again': function(d) { return 'Sending the recording again' + (d && d.by ? ' (' + d.by + ')' : ''); },
   result: function(d) { return 'Result: ' + (d && d.result) + (d && d.by ? ' (by ' + d.by + ')' : '') + (d && d.note ? ' — ' + d.note : ''); }
 };
@@ -227,11 +236,13 @@ register({
 register({
   name: 'candidateAction',
   event: 'button',
-  description: 'Sends a recording that could not be stored again, or gives the candidate a new link for another attempt.',
+  // description: 'Sends a recording that could not be stored again, or gives the candidate a new link for another attempt.',
+  description: 'Sends a recording that could not be stored again, gives the candidate a new link for another attempt, or sends the rejection email to a candidate whose result is Rejected.',
   inputSchema: [
     { name: 'do', type: 'string', required: true, options: [
       { value: 'retry_upload', label: 'Send the recording again' },
-      { value: 'new_link', label: 'New link — another attempt' }
+      { value: 'new_link', label: 'New link — another attempt' },
+      { value: 'send_rejection', label: 'Send the rejection email' }
     ] },
     { name: 'note', type: 'string' }
   ],
@@ -267,6 +278,33 @@ register({
       var made = await interviews.createInvite({ candidateId: c.candidateId, interviewId: c.interviewId, rolloutId: c.rolloutId, additionalQuestions: c.additionalQuestions, expiresAt: interviews.addDays(interview.linkDays) });
       await interviews.addEvent(made.id, 'new-link', null, { by: by, note: input.note ? String(input.note).slice(0, 500) : undefined });
       return { message: 'A new attempt is ready — it is a new round on ' + c.name + '\'s page; copy its link there.' };
+    }
+
+    // THE REJECTION EMAIL (2026-12-19): only once the result is Rejected (set
+    // first with the Rejected button); goes to this one candidate at once.
+    if (input.do === 'send_rejection') {
+      if (c.result !== 'rejected') system.reject('Set the result to Rejected first.');
+      if (!c.email) system.reject('This candidate has no email address.');
+      var provider = String(process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+      if (provider === 'smtp' && !(process.env.SMTP_HOST && process.env.SMTP_FROM)) system.reject('Email is not set up yet — a Super Admin fills in the mail server in App settings');
+      var company = (system.tenant && system.tenant.mtId1) || c.mtId1 || null;
+      var store = await email.initTemplates();   // started at boot; this hands back the store
+      if (!(await store.get(REJECTION_EMAIL, company || null))) system.reject('The email "' + REJECTION_EMAIL + '" no longer exists — add it again in Email templates');
+      var job = await interviews.interviewById(c.interviewId);
+      var firm = company ? await system.knex('companies').where({ id: company }).first('name') : null;
+      var mail = await email.renderTemplate(REJECTION_EMAIL, {
+        name: c.name, companyName: (firm && firm.name) || 'The hiring team', interviewName: (job && job.name) || 'the role'
+      }, { mtId1: company, strict: false });
+      try {
+        // await runAction(builtins.sendEmail, { to: [c.email], subject: mail.subject, html: mail.html });
+        // runAction never throws: a mail that failed comes back as status 'failed' (2026-12-20).
+        var res = await runAction(builtins.sendEmail, { to: [c.email], subject: mail.subject, html: mail.html });
+        if (res.status !== 'success') throw new Error((res.error && res.error.message) || 'the mail server refused it');
+      } catch (err) {
+        system.reject('The rejection email could not be sent: ' + ((err && err.message) || 'unknown error'));
+      }
+      await interviews.addEvent(c.id, 'rejection-sent', null, { by: by, to: c.email });
+      return { message: 'Rejection email sent to ' + c.name + ' (' + c.email + ').' };
     }
     system.reject('Unknown action');
   }

@@ -52,6 +52,9 @@ var email = require('@xeplr/email');
 // first, else the default (migrations-email/hirix_email_0001_interview_invitation.sql).
 var DEFAULT_INVITATION = 'Interview invitation';
 function invitationOf(interview) { return (interview && interview.invitationEmail) || DEFAULT_INVITATION; }
+// The "Remind" button's email (migrations-email/hirix_email_0003_reminder.sql);
+// when a company has none, the reminder goes as the invitation, as before.
+var REMINDER_EMAIL = 'Interview reminder';
 
 /** The company's name, for the template's {{companyName}}. */
 async function companyName(knex, mtId1) {
@@ -132,14 +135,20 @@ async function sendTo(r, interview, candidates, o) {
 }
 
 /** The invitation for one invite, sent. → null, or a line saying why it was not. */
-async function mailInvite(interview, c, invite, message, from, company) {
+// async function mailInvite(interview, c, invite, message, from, company) {
+// The email is the interview's invitation, or `template` when given (the reminder).
+async function mailInvite(interview, c, invite, message, from, company, template) {
   try {
     // strict: false — the message is optional (empty stays empty).
-    var mail = await email.renderTemplate(invitationOf(interview), {
+    // var mail = await email.renderTemplate(invitationOf(interview), {
+    var mail = await email.renderTemplate(template || invitationOf(interview), {
       name: c.name, companyName: from, link: interviews.linkFor(invite), validUntil: day(invite.expiresAt), message: message || ''
     }, { mtId1: company, strict: false });
     // The system sender takes html only (no plain-text part).
-    await runAction(builtins.sendEmail, { to: [c.email], subject: mail.subject, html: mail.html });
+    // await runAction(builtins.sendEmail, { to: [c.email], subject: mail.subject, html: mail.html });
+    // runAction never throws: a mail that failed comes back as status 'failed' (2026-12-20).
+    var res = await runAction(builtins.sendEmail, { to: [c.email], subject: mail.subject, html: mail.html });
+    if (res.status !== 'success') throw new Error((res.error && res.error.message) || 'the mail server refused it');
     return null;
   } catch (err) {
     return c.name + ' <' + c.email + '>: ' + (err && err.message || 'could not be sent');
@@ -248,7 +257,8 @@ register({
 register({
   name: 'remindRollout',
   event: 'button',
-  description: 'Sends the invitation again, with their same link, to everyone in this rollout who has not started and whose link still works.',
+  // description: 'Sends the invitation again, with their same link, to everyone in this rollout who has not started and whose link still works.',
+  description: 'Sends the "Interview reminder" email (the invitation when there is none), with their same link, to everyone in this rollout who has not started and whose link still works.',
   inputSchema: [{ name: 'note', type: 'string' }],
   execute: async function(o) {
     var system = o.system;
@@ -265,16 +275,29 @@ register({
     var people = {};
     (await factory.table('candidates').whereIn('id', live.map(function(i) { return i.candidateId; })).select('id', 'name', 'email')).forEach(function(c) { people[c.id] = c; });
     var from = await companyName(system.knex, company);
+    var store = await email.initTemplates();
+    var reminder = (await store.get(REMINDER_EMAIL, company || null)) ? REMINDER_EMAIL : null;
     var note = String(o.input.note || '').trim();
     var sent = 0;
     var notSent = [];
+    // One press of Remind = one `run`, kept on each entry: the Details tab's Reminders shows a line per press (2026-12-20).
+    var run = new Date(now).toISOString();
+    var by = system.user && (system.user.name || system.user.email) || '';
     for (var i = 0; i < live.length; i++) {
       var c = people[live[i].candidateId];
       if (!c) continue;
-      var problem = await mailInvite(interview, c, live[i], note || r.message, from, company);
-      if (problem) { notSent.push(problem); continue; }
+      // var problem = await mailInvite(interview, c, live[i], note || r.message, from, company);
+      var problem = await mailInvite(interview, c, live[i], note || r.message, from, company, reminder);
+      // if (problem) { notSent.push(problem); continue; }
+      if (problem) {
+        notSent.push(problem);
+        // Why it was not sent, kept for the Reminders section: the reason without the "name <email>: " before it.
+        await interviews.addEvent(live[i].id, 'remind-failed', null, { by: by, run: run, reason: problem.slice((c.name + ' <' + c.email + '>: ').length).slice(0, 200) });
+        continue;
+      }
       sent++;
-      await interviews.addEvent(live[i].id, 'reminded', null, { by: system.user && (system.user.name || system.user.email) || '' });
+      // await interviews.addEvent(live[i].id, 'reminded', null, { by: system.user && (system.user.name || system.user.email) || '' });
+      await interviews.addEvent(live[i].id, 'reminded', null, { by: by, run: run });
     }
     var said = 'Reminded ' + sent + (sent === 1 ? ' candidate' : ' candidates') + '.';
     if (expired) said += ' ' + expired + ' with an expired link were left out — add them again for a new link.';
@@ -342,17 +365,149 @@ register({
       title: interview ? interview.name : 'Interview',
       badges: [{ text: 'Sent to ' + sent + ' of ' + total, tone: sent === total ? 'success' : 'warning' }],
       sub: r.sentAt ? 'Sent on ' + new Date(r.sentAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-    }, {
-      title: 'Candidates',
-      rows: people.map(function(p) {
-        // A candidate sent again in a later rollout is no longer this one's.
-        var s = p.rolloutId === r.id ? (STATE[p.status] || { text: p.status || '', tone: 'muted' }) : { text: 'Moved to a later rollout', tone: 'muted' };
-        return { label: p.name + (p.email ? ' · ' + p.email : ''), text: s.text, tone: s.tone };
-      })
+    // }, {
+    //   title: 'Candidates',
+    //   rows: people.map(function(p) {
+    //     // A candidate sent again in a later rollout is no longer this one's.
+    //     var s = p.rolloutId === r.id ? (STATE[p.status] || { text: p.status || '', tone: 'muted' }) : { text: 'Moved to a later rollout', tone: 'muted' };
+    //     return { label: p.name + (p.email ? ' · ' + p.email : ''), text: s.text, tone: s.tone };
+    //   })
+    // }];
+    // Details is about the rollout: how many candidates and where they are, as
+    // counts. Each candidate (name, email, status, video, result) is the
+    // Results tab's, so it is not listed twice (2026-12-19).
+    // }, {
+    //   title: 'Candidates',
+    //   rows: (function() {
+    //     var count = function(st) { return people.filter(function(p) { return p.status === st; }).length; };
+    //     var rows = [{ label: 'In this rollout', text: String(people.length) }];
+    //     rows.push({ label: 'Gave interview', text: String(count('completed')), tone: 'success' });
+    //     if (count('ended_early')) rows.push({ label: 'Ended early', text: String(count('ended_early')), tone: 'warning' });
+    //     if (count('started')) rows.push({ label: 'Recording now', text: String(count('started')), tone: 'accent' });
+    //     rows.push({ label: 'Not started yet', text: String(count('invited')), tone: 'muted' });
+    //     rows.push({ label: 'Each candidate', text: 'See the Results tab' });
+    //     return rows;
+    //   })()
+    // }];
+    // The rollout in counts (2026-12-19): Emails, Interview, Questions. Each
+    // candidate's own row (video, result, feedback) is the Results tab's.
     }];
+    var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'recordCreatedDate');
+    // A retake is another invite in the same rollout: a candidate counts by the newest.
+    var latest = {};
+    invites.forEach(function(i) { var x = latest[i.candidateId]; if (!x || new Date(i.recordCreatedDate) > new Date(x.recordCreatedDate)) latest[i.candidateId] = i; });
+    var now = Object.keys(latest).map(function(id) { return latest[id]; });
+    // interview_events has no isActive column, so it is read company-scoped like interviews.eventsOf.
+    var events = invites.length ? await interviews.scoped(ctx.knex('interview_events')).whereIn('inviteId', invites.map(function(i) { return i.id; })).whereIn('kind', ['reminded', 'remind-failed', 'new-link']).orderBy('recordCreatedDate').select('inviteId', 'kind', 'detail', 'recordCreatedDate') : [];
+    var whoOf = {};
+    invites.forEach(function(i) { whoOf[i.id] = i.candidateId; });
+    var reminded = {}, retake = {}, remindFailed = {}, presses = [];
+    events.forEach(function(e) {
+      var d = e.detail;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { d = {}; } }
+      if (e.kind === 'reminded') reminded[whoOf[e.inviteId]] = true;
+      if (e.kind === 'remind-failed') remindFailed[whoOf[e.inviteId]] = (d && d.reason) || 'unknown reason';
+      if (e.kind === 'reminded' || e.kind === 'remind-failed') {
+        // Entries of one press share a `run`; older ones have none, so they belong
+        // together when close in time, and the same invite again is a new press.
+        var run = (d && d.run) || null;
+        var at = new Date(e.recordCreatedDate);
+        var p = presses[presses.length - 1];
+        if (!p || p.run !== run || (!run && (at - p.last > 120000 || p.invites[e.inviteId]))) {
+          p = { run: run, at: run ? new Date(run) : at, sent: 0, failed: 0, invites: {} };
+          presses.push(p);
+        }
+        p.last = at;
+        p.invites[e.inviteId] = true;
+        if (e.kind === 'reminded') p.sent++; else p.failed++;
+      }
+      // The first link a rollout sends is noted 'Interview rollout'; any other new link is a retake.
+      if (e.kind === 'new-link' && !(d && d.note === 'Interview rollout')) retake[whoOf[e.inviteId]] = true;
+    });
+    var n = function(st) { return now.filter(function(i) { return i.status === st; }).length; };
+    var notSentCount = Math.max(total - sent, 0);
+    var remindedCount = Object.keys(reminded).length;
+    // sections.push({ title: 'Emails', rows: [
+    //   { label: 'To send', text: String(total), tone: 'info' },
+    //   { label: 'Sent', text: String(sent), tone: 'success' },
+    //   { label: 'Not sent', text: String(notSentCount), tone: notSentCount ? 'danger' : 'muted' },
+    //   { label: 'Reminded', text: String(remindedCount), tone: remindedCount ? 'violet' : 'muted' }
+    // ] });
+    // var iv = [{ label: 'Gave interview', text: String(n('completed')), tone: 'success' }];
+    // if (n('ended_early')) iv.push({ label: 'Ended early', text: String(n('ended_early')), tone: 'warning' });
+    // if (n('started')) iv.push({ label: 'Recording now', text: String(n('started')), tone: 'accent' });
+    // iv.push({ label: 'Not given yet', text: String(n('invited')), tone: n('invited') ? 'warning' : 'muted' });
+    // iv.push({ label: 'Retake sent', text: String(Object.keys(retake).length), tone: Object.keys(retake).length ? 'info' : 'muted' });
+    // sections.push({ title: 'Interview', rows: iv });
+    // var asked = interview ? await factory.table('interview_questions').where({ interviewId: interview.id, isActive: true }).count('id as c').first() : null;
+    // var extraCount = String(r.extraQuestions || '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean).length;
+    // sections.push({ title: 'Questions', rows: [
+    //   { label: 'Interview questions', text: String(asked ? Number(asked.c) : 0) },
+    //   { label: 'Extra questions', text: extraCount ? String(extraCount) : '—' }
+    // ] });
+    // Each line whole, with no label, so the words and the number take the
+    // tone together (a details row colours its text, not its label) (2026-12-19).
+    // var line = function(count, words, tone) { return { text: count + ' — ' + words, tone: tone }; };
+    // The words first, then the number (2026-12-19).
+    // var line = function(count, words, tone) { return { text: words + ': ' + count, tone: tone }; };
+    // The words in the label column, the numbers in one line, coloured (2026-12-19).
+    var line = function(count, words, tone) { return { label: words, text: String(count), tone: tone }; };
+    sections.push({ title: 'Emails', rows: [
+      line(total, 'Total candidates', 'info'),
+      line(sent, 'Mail sent', 'success'),
+      line(notSentCount, 'Mail not sent', 'danger'),
+      line(remindedCount, 'Reminder sent', 'violet')
+    ] });
+    // Reminders (2026-12-20): each press of Remind, newest first - the day, the
+    // time, how many it went to - then how many never got one, and why.
+    var howMany = function(x) { return x + (x === 1 ? ' candidate' : ' candidates'); };
+    var remindRows = presses.slice().reverse().map(function(p) {
+      return {
+        label: p.at.toLocaleDateString('en-GB', { weekday: 'long' }) + ', ' + p.at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        text: 'Sent to ' + howMany(p.sent) + (p.failed ? ' (' + p.failed + ' failed)' : ''),
+        tone: p.failed ? 'warning' : 'violet'
+      };
+    });
+    if (!remindRows.length) remindRows.push({ label: 'Reminder', text: 'No reminder sent yet', tone: 'muted' });
+    var why = {};
+    var missed = ids.filter(function(id) { return !reminded[id]; });
+    missed.forEach(function(id) {
+      var i = latest[id];
+      var reason = !i ? 'no interview link'
+        : i.status === 'completed' ? 'already gave the interview'
+        : i.status === 'ended_early' ? 'ended the interview early'
+        : i.status === 'started' ? 'recording now'
+        : remindFailed[id] ? 'mail failed: ' + remindFailed[id]
+        : i.expiresAt && new Date(i.expiresAt).getTime() <= Date.now() ? 'link expired'
+        : presses.length ? 'added after the last reminder'
+        : 'Remind not pressed yet';
+      why[reason] = (why[reason] || 0) + 1;
+    });
+    remindRows.push({
+      label: 'Not reminded',
+      text: howMany(missed.length) + (missed.length ? ' (' + Object.keys(why).map(function(k) { return why[k] + ' ' + k; }).join(', ') + ')' : ''),
+      tone: missed.some(function(id) { return remindFailed[id]; }) ? 'danger' : missed.length ? 'warning' : 'muted'
+    });
+    sections.push({ title: 'Reminders', rows: remindRows });
+    var iv = [line(n('completed'), 'Gave interview', 'success')];
+    if (n('ended_early')) iv.push(line(n('ended_early'), 'Ended early', 'danger'));
+    if (n('started')) iv.push(line(n('started'), 'Recording now', 'accent'));
+    iv.push(line(n('invited'), 'Not given yet', 'warning'));
+    iv.push(line(Object.keys(retake).length, 'Retake sent', 'info'));
+    sections.push({ title: 'Interview', rows: iv });
+    // The interview's own questions, in their order; the extra ones have their own section.
+    var asked = interview ? await factory.table('interview_questions').where({ interviewId: interview.id, isActive: true }).orderBy([{ column: 'position' }, { column: 'recordCreatedDate' }]).select('question') : [];
+    sections.push({ title: 'Questions', rows: [{ label: 'Interview questions', text: String(asked.length) }]
+      .concat(asked.map(function(q, i) { return { label: 'Q' + (i + 1), text: String(q.question || '') }; })) });
     var extra = String(r.extraQuestions || '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
-    if (extra.length) sections.push({ title: 'Extra questions', rows: extra.map(function(q, i) { return { label: 'Q' + (i + 1), text: q.replace(/^\d+[.)]\s*/, '') }; }) });
-    if (r.message) sections.push({ title: 'Message in the mail', rows: [{ label: 'Message', text: r.message }] });
+    // if (extra.length) sections.push({ title: 'Extra questions', rows: extra.map(function(q, i) { return { label: 'Q' + (i + 1), text: q.replace(/^\d+[.)]\s*/, '') }; }) });
+    // Both boxes always show; an empty one says so (2026-12-20).
+    sections.push({ title: 'Extra questions', rows: extra.length
+      ? extra.map(function(q, i) { return { label: 'Q' + (i + 1), text: q.replace(/^\d+[.)]\s*/, '') }; })
+      : [{ text: 'No extra questions', tone: 'muted' }] });
+    // if (r.message) sections.push({ title: 'Message in the mail', rows: [{ label: 'Message', text: r.message }] });
+    // if (r.message) sections.push({ title: 'Message in the invitation email', rows: [{ label: 'Message', text: r.message }] });
+    sections.push({ title: 'Message in the invitation email', rows: [r.message ? { label: 'Message', text: r.message } : { text: 'No message', tone: 'muted' }] });
     if (r.notSent) sections.push({ title: 'Mail not sent', rows: [{ label: 'Not sent', text: r.notSent, tone: 'danger' }] });
     return { sections: sections };
   }
@@ -392,14 +547,47 @@ register({
       return {
         id: p.id,
         name: p.name, email: p.email,
+        candidateId: p.candidateId,
         status: p.status, statusText: STATE[p.status] || p.status || '',
         result: p.result || 'pending', resultText: res.text, resultTone: res.tone,
+        // The team's feedback, the small line under the result (2026-12-19).
+        feedback: p.feedback || '',
         videoUrl: hasVideo ? origin + '/candidates/' + p.id : '',
         // The "Interview video" column: the row opens the result popup, which plays it.
         video: hasVideo ? 'ready' : 'none', videoText: hasVideo ? 'Watch video' : 'Not yet', videoTone: hasVideo ? 'accent' : 'muted'
       };
     });
     if (q) rows = rows.filter(function(x) { return (x.name + ' ' + x.email).toLowerCase().indexOf(q) !== -1; });
-    return { rows: rows };
+    // return { rows: rows };
+    // The KPI cards over the Results list (2026-12-19): a count per card, and
+    // a card clicked (ctx.query.kpi) shows only its candidates.
+    var KPI = {
+      // The result cards (2026-12-19).
+      selected: function(x) { return x.result === 'selected'; },
+      rejected: function(x) { return x.result === 'rejected'; },
+      next_round: function(x) { return x.result === 'next_round'; },
+      on_hold: function(x) { return x.result === 'on_hold'; },
+      not_started: function(x) { return x.status === 'invited'; },
+      gave: function(x) { return x.status === 'completed'; },
+      ended_early: function(x) { return x.status === 'ended_early'; },
+      total: function() { return true; }
+    };
+    // "On hold / Retake" (2026-12-19): on hold, or a candidate sent a retake in
+    // this rollout (a new link other than the rollout's own first one) - all their rounds.
+    var retakeOf = {};
+    var newLinks = invites.length ? await interviews.scoped(ctx.knex('interview_events')).whereIn('inviteId', invites.map(function(i) { return i.id; })).where({ kind: 'new-link' }).select('inviteId', 'detail') : [];
+    newLinks.forEach(function(e) {
+      var d = e.detail;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { d = {}; } }
+      if (d && d.note === 'Interview rollout') return;
+      var inv = invites.find(function(i) { return i.id === e.inviteId; });
+      if (inv) retakeOf[inv.candidateId] = true;
+    });
+    KPI.hold_retake = function(x) { return x.result === 'on_hold' || Boolean(retakeOf[x.candidateId]); };
+    var kpis = {};
+    Object.keys(KPI).forEach(function(k) { kpis[k] = rows.filter(KPI[k]).length; });
+    var kpi = String((ctx.query && ctx.query.kpi) || '');
+    if (KPI[kpi]) rows = rows.filter(KPI[kpi]);
+    return { rows: rows, kpis: kpis };
   }
 });

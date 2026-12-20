@@ -28,6 +28,9 @@ import SelectScope, { ScopeGate } from './pages/SelectScope.jsx'
 
 // Module-level (stable reference) so NavPage's memoization actually holds.
 const notifications = { count: 0, onClick: () => {} }
+// "A product by Xeplr Labs" after the app's logo (@xeplr/ui-account NavPage
+// productBy; the logo is public/xeplr-labs.webp).
+const productBy = { logo: '/xeplr-labs.webp', name: 'Xeplr Labs' }
 
 // Rendered above the framework's built-in Profile / Change Password section.
 // `key` is the menu row it matches (shown only to roles given that row); what
@@ -54,8 +57,13 @@ function Shell() {
           apple-touch-icon.png for the tab and the phone's home screen). The
           top bar's logo links to Home (homePath). */}
       <NavPage
-        logo="/logo-wide.png"
-        expandedLogo="/logo-wide.png"
+        // logo="/logo-wide.png"
+        // expandedLogo="/logo-wide.png"
+        // The company mark with "Xeplr" and the app's name beside it, one
+        // picture like GharArt CRM's (public/logo-xeplr-intervw.svg).
+        logo="/logo-xeplr-intervw.svg"
+        expandedLogo="/logo-xeplr-intervw.svg"
+        productBy={productBy}
         notifications={notifications}
         settingsOverrides={settingsOverrides}
         homePath="/home"
@@ -73,7 +81,10 @@ export default function App() {
           forgot/reset password, activate, profile, change password, and the
           RBAC admin pages. We hand it our Shell so signed-in pages render in
           our own chrome. */}
-      {authRoutes({}, { layout: <Shell /> })}
+      {/* {authRoutes({}, { layout: <Shell /> })} */}
+      {/* Sign-in page: the company logo with "A product by intervw" under it
+          (@xeplr/ui-account login design 4 and its brand setting). */}
+      {authRoutes({ login: { design: 4, props: { brand: { name: 'A product by intervw', logo: '/xeplr-labs.webp' } } } }, { layout: <Shell /> })}
 
       {/* Picking the company — signed in, but outside the gate below. */}
       <Route element={<ProtectedRoute><Shell /></ProtectedRoute>}>

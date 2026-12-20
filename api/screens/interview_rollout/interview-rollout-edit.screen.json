@@ -88,9 +88,9 @@
       "h": 0.18,
       "z": 5,
       "props": {
-        "label": "Message in the mail",
+        "label": "Message in the invitation email",
         "name": "message",
-        "placeholder": "A short note to the candidates (optional)",
+        "placeholder": "Optional. Shown in the invitation email, above the Start your interview button",
         "validation": {
           "maxLength": 2000
         }

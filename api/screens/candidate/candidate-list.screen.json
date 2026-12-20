@@ -5,7 +5,7 @@
   "name": "Candidates",
   "units": "fraction",
   "aspect": 1,
-  "width": 1000,
+  "width": 1200,
   "nodes": [
     {
       "id": "list",
