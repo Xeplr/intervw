@@ -33,6 +33,16 @@ var SMTP = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'];
 
 function notExample(v) { return /@example\.(com|org)$/.test(v) ? 'still the example address' : null; }
 
+/** A wrong value here would stop the sign-in service (@xeplr/auth signInSteps), so it is refused before it is saved. */
+function loginMethods(v) {
+  var bad = v.split(',').map(function(m) { return m.trim().toLowerCase(); })
+    .filter(function(m) { return ['password', 'email_otp'].indexOf(m) === -1; });
+  return bad.length ? 'only password and email_otp, with a comma between them' : null;
+}
+function mailProvider(v) {
+  return ['smtp', 'brevo', 'aws', 'azure'].indexOf(v.trim().toLowerCase()) === -1 ? 'one of smtp, brevo, aws, azure' : null;
+}
+
 /** https://SERVER_NAME — the address people open. */
 function publicUrl(v) { return 'https://' + v.SERVER_NAME; }
 
@@ -99,6 +109,12 @@ function about(encrypt, decrypt) {
     LOG_DIR: { optional: true, label: 'Log folder', help: 'Empty means ./logs.' },
 
     AUTH_SUPER_ADMIN_EMAIL: { label: 'Super Admin email', help: 'Who signs in first.', validate: notExample },
+    // The ways to sign in and what sends the mail: changed on App settings.
+    // Optional, so an install without them runs as before.
+    AUTH_LOGIN_METHODS: { optional: true, label: 'Ways to sign in', validate: loginMethods,
+      help: 'password, or password,email_otp to also offer a code by email. Empty means password. A code by email needs "Mail is sent by" set too.' },
+    EMAIL_PROVIDER: { optional: true, label: 'Mail is sent by', validate: mailProvider,
+      help: 'smtp for the mail server below.' },
     SMTP_HOST: { label: 'Mail server', help: 'Activation, invite and reset emails go out through it.' },
     SMTP_USER: { label: 'Mail user' },
     SMTP_PASS: { label: 'Mail password', secret: true },
@@ -123,7 +139,8 @@ function about(encrypt, decrypt) {
 
 /** The schema for an env as it stands (mail is asked only when it goes out over SMTP). */
 function schemaFor(env, required, encrypt, decrypt) {
-  var core = required.concat(CONNECTIONS, ['AUTH_INVITE_URL', 'LOG_DIR']);
+  // var core = required.concat(CONNECTIONS, ['AUTH_INVITE_URL', 'LOG_DIR']);
+  var core = required.concat(CONNECTIONS, ['AUTH_INVITE_URL', 'LOG_DIR', 'AUTH_LOGIN_METHODS', 'EMAIL_PROVIDER']);
   var lists = { core: core };
   if ((env.EMAIL_PROVIDER || 'smtp') === 'smtp') lists.email = SMTP;
   return setup.fromRequired(lists, about(encrypt, decrypt), {
