@@ -79,6 +79,13 @@
       "placeholder": "Interview invitation (the default)"
     },
     {
+      "label": "Next round interview",
+      "name": "nextInterviewId",
+      "type": "dropdown",
+      "table": "interviews",
+      "placeholder": "None — no next round"
+    },
+    {
       "label": "Leaving the page",
       "name": "onLeave",
       "type": "radio",

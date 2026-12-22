@@ -318,6 +318,28 @@
         "of": "stepper",
         "index": 0
       }
+    },
+    {
+      "id": "nextInterviewId",
+      "type": "dropdown",
+      "x": 0.04,
+      "y": 1.0,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 14,
+      "props": {
+        "label": "Next round interview",
+        "name": "nextInterviewId",
+        "placeholder": "None — no next round",
+        "data": {
+          "source": "table",
+          "table": "interviews"
+        }
+      },
+      "step": {
+        "of": "stepper",
+        "index": 0
+      }
     }
   ],
   "source": "interviews",

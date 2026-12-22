@@ -259,16 +259,26 @@ register({
   event: 'button',
   // description: 'Sends the invitation again, with their same link, to everyone in this rollout who has not started and whose link still works.',
   description: 'Sends the "Interview reminder" email (the invitation when there is none), with their same link, to everyone in this rollout who has not started and whose link still works.',
-  inputSchema: [{ name: 'note', type: 'string' }],
+  // inputSchema: [{ name: 'note', type: 'string' }],
+  // round (2026-12-22): "first" = the rollout page's Remind (Round 1 only); "later" = the
+  // Other rounds page's (Round 2, 3… only). Left out: every round, as before.
+  inputSchema: [{ name: 'note', type: 'string' }, { name: 'round', type: 'string', options: [
+    { value: 'first', label: 'Round 1' }, { value: 'later', label: 'Other rounds' }] }],
   execute: async function(o) {
     var system = o.system;
     var r = system.record;
     var interview = await factory.table('interviews').where({ id: r.interviewId, isActive: true }).first();
     if (!interview) system.reject('This rollout\'s interview no longer exists');
+    var round = String(o.input.round || '');
     var company = (system.tenant && system.tenant.mtId1) || r.mtId1 || null;
     await refuseSend(interview, company, system.reject);
     var now = Date.now();
-    var waiting = await factory.table('interview_invites').where({ rolloutId: r.id, status: 'invited', isActive: true });
+    // var waiting = await factory.table('interview_invites').where({ rolloutId: r.id, status: 'invited', isActive: true });
+    var waiting = (await factory.table('interview_invites').where({ rolloutId: r.id, status: 'invited', isActive: true }))
+      .filter(function(i) {
+        var first = !i.interviewId || i.interviewId === r.interviewId;
+        return round === 'first' ? first : round === 'later' ? !first : true;
+      });
     var live = waiting.filter(function(i) { return !i.expiresAt || new Date(i.expiresAt).getTime() > now; });
     var expired = waiting.length - live.length;
     if (!live.length) system.reject(expired ? 'Nobody to remind: the ' + expired + ' who have not started have links that expired — add them again for a new link' : 'Nobody to remind: everyone has started or finished');
@@ -287,7 +297,11 @@ register({
       var c = people[live[i].candidateId];
       if (!c) continue;
       // var problem = await mailInvite(interview, c, live[i], note || r.message, from, company);
-      var problem = await mailInvite(interview, c, live[i], note || r.message, from, company, reminder);
+      // var problem = await mailInvite(interview, c, live[i], note || r.message, from, company, reminder);
+      // A next round sent from this rollout is reminded with ITS interview (and no round 1 message) (2026-12-22).
+      var own = live[i].interviewId && live[i].interviewId !== interview.id;
+      var ofInvite = own ? (await factory.table('interviews').where({ id: live[i].interviewId }).first()) || interview : interview;
+      var problem = await mailInvite(ofInvite, c, live[i], note || (own ? null : r.message), from, company, reminder);
       // if (problem) { notSent.push(problem); continue; }
       if (problem) {
         notSent.push(problem);
@@ -316,7 +330,12 @@ register({
     var names = {};
     (await factory.table('interviews').select('id', 'name')).forEach(function(i) { names[i.id] = i.name; });
 //     var people = await factory.table('candidates').whereIn('rolloutId', rows.map(function(r) { return r.id; }).concat(['-'])).select('rolloutId', 'status');
-    var people = await factory.table('interview_invites').whereIn('rolloutId', rows.map(function(r) { return r.id; }).concat(['-'])).select('rolloutId', 'status');
+    // var people = await factory.table('interview_invites').whereIn('rolloutId', rows.map(function(r) { return r.id; }).concat(['-'])).select('rolloutId', 'status');
+    // Each rollout's own round only, not a next round sent from it (2026-12-22).
+    var ivOf = {};
+    rows.forEach(function(r) { ivOf[r.id] = r.interviewId; });
+    var people = (await factory.table('interview_invites').whereIn('rolloutId', rows.map(function(r) { return r.id; }).concat(['-'])).select('rolloutId', 'status', 'interviewId'))
+      .filter(function(p) { return !p.interviewId || p.interviewId === ivOf[p.rolloutId]; });
     var out = rows.map(function(r) {
       var mine = people.filter(function(p) { return p.rolloutId === r.id; });
       var done = mine.filter(function(p) { return p.status === 'completed' || p.status === 'ended_early'; }).length;
@@ -339,18 +358,39 @@ register({
 
 // What a sent rollout shows when its row is opened (interview_rollout_view's
 // details control) — read only: the interview, when, and each candidate's state.
-register({
-  name: 'rolloutDetails',
-  event: 'recordDetails',
-  description: 'A sent rollout: the interview, when it went out, and where each candidate is now.',
-  execute: async function(ctx) {
+// register({
+//   name: 'rolloutDetails',
+//   event: 'recordDetails',
+//   description: 'A sent rollout: the interview, when it went out, and where each candidate is now.',
+//   execute: async function(ctx) {
+// The Details of ONE round of a rollout (2026-12-22): Round 1 is the rollout's
+// own interview (rolloutDetails, the rollout page); Round 2, 3… are the Other
+// rounds page's (roundDetails), each the same boxes as Round 1, its header
+// saying which round of which rollout. ivId = that round's interview.
+async function detailsOfRound(ctx, ivId, roundNo) {
+  {
     var r = ctx.record || {};
     var interview = r.interviewId ? await factory.table('interviews').where({ id: r.interviewId }).first() : null;
-    var ids = idsOf(r.candidateIds);
+    var isFirst = ivId === r.interviewId;
+    var rolloutInterview = interview;
+    if (!isFirst) interview = await factory.table('interviews').where({ id: ivId }).first();
+    // An invite of this round: Round 1's are the rollout's interview (older rows have none).
+    var mineOf = function(i) { return isFirst ? (!i.interviewId || i.interviewId === ivId) : i.interviewId === ivId; };
+    // var ids = idsOf(r.candidateIds);
+    // A later round's candidates are the people it was sent to.
+    var roundSent = isFirst ? [] : await factory.table('interview_invites').where({ rolloutId: r.id, interviewId: ivId }).orderBy('recordCreatedDate').select('candidateId', 'recordCreatedDate');
+    var ids = isFirst ? idsOf(r.candidateIds) : roundSent.map(function(i) { return i.candidateId; }).filter(function(id, at, all) { return all.indexOf(id) === at; });
+    // A next round mail that failed is kept in notSent as "[<interview>] …" (sendNextRound).
+    var tag = interview ? '[' + interview.name + '] ' : '';
+    var failedLines = String(r.notSent || '').split('\n').filter(Boolean)
+      .filter(function(l) { return isFirst ? l.charAt(0) !== '[' : (tag && l.indexOf(tag) === 0); });
 //     var people = ids.length ? await factory.table('candidates').whereIn('id', ids).select('id', 'name', 'email', 'status', 'rolloutId') : [];
     // This rollout's own round of each candidate (interview_invites), so a later round does not change it.
     var people = ids.length ? await factory.table('candidates').whereIn('id', ids).select('id', 'name', 'email') : [];
-    var rounds = await factory.table('interview_invites').where({ rolloutId: r.id }).select('candidateId', 'status');
+    // var rounds = await factory.table('interview_invites').where({ rolloutId: r.id }).select('candidateId', 'status');
+    var rounds = (await factory.table('interview_invites').where({ rolloutId: r.id }).select('candidateId', 'status', 'interviewId'))
+      // .filter(function(i) { return !i.interviewId || i.interviewId === r.interviewId; });
+      .filter(mineOf);
     people.forEach(function(p) { var x = rounds.find(function(i) { return i.candidateId === p.id; }); p.status = x ? x.status : 'invited'; p.rolloutId = r.id; });
     var STATE = {
       completed: { text: 'Finished', tone: 'success' },
@@ -359,12 +399,19 @@ register({
       invited: { text: 'Not started yet', tone: 'muted' }
     };
     var total = ids.length;
-    var sent = Number(r.sentCount) || 0;
+    // var sent = Number(r.sentCount) || 0;
+    var sent = isFirst ? (Number(r.sentCount) || 0) : Math.max(total - failedLines.length, 0);
+    var when = function(d) { return new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
     var sections = [{
       kind: 'header',
-      title: interview ? interview.name : 'Interview',
+      // title: interview ? interview.name : 'Interview',
+      // title: (isFirst ? '' : 'Round ' + roundNo + ' — ') + (interview ? interview.name : 'Interview'),
+      // Round 1 says so too (2026-12-22).
+      title: 'Round ' + roundNo + ' — ' + (interview ? interview.name : 'Interview'),
       badges: [{ text: 'Sent to ' + sent + ' of ' + total, tone: sent === total ? 'success' : 'warning' }],
-      sub: r.sentAt ? 'Sent on ' + new Date(r.sentAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+      // sub: r.sentAt ? 'Sent on ' + new Date(r.sentAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+      sub: isFirst ? (r.sentAt ? 'Sent on ' + when(r.sentAt) : '')
+        : 'Round ' + roundNo + ' of ' + (rolloutInterview ? rolloutInterview.name : 'this rollout') + (roundSent.length ? ' · First sent on ' + when(roundSent[0].recordCreatedDate) : '')
     // }, {
     //   title: 'Candidates',
     //   rows: people.map(function(p) {
@@ -394,15 +441,22 @@ register({
     }];
     // var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'recordCreatedDate');
     // startedAt / finishedAt too: each reminder's "Not reminded" says how things stood at that press (2026-12-22).
-    var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'startedAt', 'finishedAt', 'recordCreatedDate');
+    // var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'startedAt', 'finishedAt', 'recordCreatedDate');
+    // The counts are this rollout's own round; reminders cover every round sent from it (2026-12-22).
+    var allInvites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'interviewId', 'status', 'expiresAt', 'startedAt', 'finishedAt', 'recordCreatedDate');
+    // var invites = allInvites.filter(function(i) { return !i.interviewId || i.interviewId === r.interviewId; });
+    var invites = allInvites.filter(mineOf);
     // A retake is another invite in the same rollout: a candidate counts by the newest.
     var latest = {};
     invites.forEach(function(i) { var x = latest[i.candidateId]; if (!x || new Date(i.recordCreatedDate) > new Date(x.recordCreatedDate)) latest[i.candidateId] = i; });
     var now = Object.keys(latest).map(function(id) { return latest[id]; });
     // interview_events has no isActive column, so it is read company-scoped like interviews.eventsOf.
+    // var events = allInvites.length ? await interviews.scoped(ctx.knex('interview_events')).whereIn('inviteId', allInvites.map(function(i) { return i.id; }))
+    // This round's own reminders: each round has its own Remind (2026-12-22).
     var events = invites.length ? await interviews.scoped(ctx.knex('interview_events')).whereIn('inviteId', invites.map(function(i) { return i.id; })).whereIn('kind', ['reminded', 'remind-failed', 'new-link']).orderBy('recordCreatedDate').select('inviteId', 'kind', 'detail', 'recordCreatedDate') : [];
     var whoOf = {};
-    invites.forEach(function(i) { whoOf[i.id] = i.candidateId; });
+    // invites.forEach(function(i) { whoOf[i.id] = i.candidateId; });
+    allInvites.forEach(function(i) { whoOf[i.id] = i.candidateId; });
     var reminded = {}, retake = {}, remindFailed = {}, presses = [];
     events.forEach(function(e) {
       var d = e.detail;
@@ -428,6 +482,7 @@ register({
     });
     var n = function(st) { return now.filter(function(i) { return i.status === st; }).length; };
     var notSentCount = Math.max(total - sent, 0);
+    if (!isFirst) notSentCount = failedLines.length;
     var remindedCount = Object.keys(reminded).length;
     // sections.push({ title: 'Emails', rows: [
     //   { label: 'To send', text: String(total), tone: 'info' },
@@ -536,7 +591,9 @@ register({
     var asked = interview ? await factory.table('interview_questions').where({ interviewId: interview.id, isActive: true }).orderBy([{ column: 'position' }, { column: 'recordCreatedDate' }]).select('question') : [];
     sections.push({ title: 'Questions', rows: [{ label: 'Interview questions', text: String(asked.length) }]
       .concat(asked.map(function(q, i) { return { label: 'Q' + (i + 1), text: String(q.question || '') }; })) });
-    var extra = String(r.extraQuestions || '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
+    // var extra = String(r.extraQuestions || '').split('\n')
+    // A later round is sent without the rollout's extra questions (sendNextRound).
+    var extra = String(isFirst ? (r.extraQuestions || '') : '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
     // if (extra.length) sections.push({ title: 'Extra questions', rows: extra.map(function(q, i) { return { label: 'Q' + (i + 1), text: q.replace(/^\d+[.)]\s*/, '') }; }) });
     // Both boxes always show; an empty one says so (2026-12-20).
     sections.push({ title: 'Extra questions', rows: extra.length
@@ -544,9 +601,54 @@ register({
       : [{ text: 'No extra questions', tone: 'muted' }] });
     // if (r.message) sections.push({ title: 'Message in the mail', rows: [{ label: 'Message', text: r.message }] });
     // if (r.message) sections.push({ title: 'Message in the invitation email', rows: [{ label: 'Message', text: r.message }] });
-    sections.push({ title: 'Message in the invitation email', rows: [r.message ? { label: 'Message', text: r.message } : { text: 'No message', tone: 'muted' }] });
-    if (r.notSent) sections.push({ title: 'Mail not sent', rows: [{ label: 'Not sent', text: r.notSent, tone: 'danger' }] });
+    // sections.push({ title: 'Message in the invitation email', rows: [r.message ? { label: 'Message', text: r.message } : { text: 'No message', tone: 'muted' }] });
+    // if (r.notSent) sections.push({ title: 'Mail not sent', rows: [{ label: 'Not sent', text: r.notSent, tone: 'danger' }] });
+    // A later round's mail goes without the rollout's message (sendNextRound).
+    var message = isFirst ? r.message : null;
+    sections.push({ title: 'Message in the invitation email', rows: [message ? { label: 'Message', text: message } : { text: 'No message', tone: 'muted' }] });
+    if (failedLines.length) sections.push({ title: 'Mail not sent', rows: [{ label: 'Not sent', text: failedLines.join('\n'), tone: 'danger' }] });
+    // THE NEXT ROUNDS sent from this rollout (2026-12-22): Round 2, 3… in the
+    // order the interviews name each other - how many got the mail, where they
+    // are, and that round's questions. Each candidate's own rounds (video,
+    // result) are on their page.
+    // The later rounds moved to the "Other rounds" popup (roundDetails, 2026-12-22): this page is Round 1.
+    // var later = allInvites.filter(function(i) { return i.interviewId && i.interviewId !== r.interviewId; });
+    var later = [];
+    if (later.length) {
+      var order = [];
+      var at = interview;
+      while (at && at.nextInterviewId && order.indexOf(at.nextInterviewId) === -1 && at.nextInterviewId !== r.interviewId) {
+        order.push(at.nextInterviewId);
+        at = await factory.table('interviews').where({ id: at.nextInterviewId }).first();
+      }
+      // Rounds sent before a link was changed still show, after the chain.
+      later.forEach(function(i) { if (order.indexOf(i.interviewId) === -1) order.push(i.interviewId); });
+      for (var ri = 0; ri < order.length; ri++) {
+        var mine = later.filter(function(i) { return i.interviewId === order[ri]; });
+        if (!mine.length) continue;
+        var riv = await factory.table('interviews').where({ id: order[ri] }).first('name');
+        var count = function(st) { return mine.filter(function(i) { return st.indexOf(i.status) !== -1; }).length; };
+        var qs = await factory.table('interview_questions').where({ interviewId: order[ri], isActive: true }).orderBy([{ column: 'position' }, { column: 'recordCreatedDate' }]).select('question');
+        sections.push({ title: 'Round ' + (ri + 2) + ' — ' + (riv ? riv.name : 'Interview'), rows: [
+          line(mine.length, 'Next round mail sent', 'violet'),
+          line(count(['completed', 'ended_early']), 'Gave interview', 'success'),
+          line(count(['invited']), 'Not given yet', 'warning'),
+          { label: 'Questions', text: String(qs.length) }
+        ].concat(qs.map(function(q, i) { return { label: 'Q' + (i + 1), text: String(q.question || '') }; })) });
+      }
+    }
     return { sections: sections };
+  }
+// });
+}
+
+register({
+  name: 'rolloutDetails',
+  event: 'recordDetails',
+  description: 'A sent rollout: the interview, when it went out, and where each candidate is now.',
+  execute: async function(ctx) {
+    var r = ctx.record || {};
+    return detailsOfRound(ctx, r.interviewId, 1);
   }
 });
 
@@ -559,17 +661,27 @@ var RESULT_SHOWN = {
   rejected: { text: 'Rejected', tone: 'danger' }, on_hold: { text: 'On hold', tone: 'warning' },
   next_round: { text: 'Next round', tone: 'accent' }
 };
-register({
-  name: 'rolloutCandidates',
-  event: 'listRows',
-  description: 'The candidates of one rollout: their state, their result and a link to their video.',
-  execute: async function(ctx) {
+// register({
+//   name: 'rolloutCandidates',
+//   event: 'listRows',
+//   description: 'The candidates of one rollout: their state, their result and a link to their video.',
+//   execute: async function(ctx) {
+// The Results rows of ONE round of a rollout (2026-12-22): Round 1 is the
+// rollout's own interview (rolloutCandidates); a later round is the "Other
+// rounds" popup's (roundCandidates). ivId = that round's interview; order =
+// the rollout's rounds (roundOrder), for "Next round · sent".
+async function roundRows(ctx, ivId, order) {
+  {
     var r = ctx.record;
     if (!r) return { rows: [] };
     var q = String((ctx.query && ctx.query.q) || '').trim().toLowerCase();
 //     var people = await factory.table('candidates').where({ rolloutId: r.id }).orderBy('name');
     // This rollout's rounds (interview_invites) with the candidate's name; a row is the invite.
-    var invites = await factory.table('interview_invites').where({ rolloutId: r.id });
+    // var invites = await factory.table('interview_invites').where({ rolloutId: r.id });
+    // A row is this rollout's own round; a next round (another interview, same rollout) shows on the candidate's page (2026-12-22).
+    var allInvites = await factory.table('interview_invites').where({ rolloutId: r.id });
+    // var invites = allInvites.filter(function(i) { return !i.interviewId || i.interviewId === r.interviewId; });
+    var invites = allInvites.filter(function(i) { return ivId === r.interviewId ? (!i.interviewId || i.interviewId === ivId) : i.interviewId === ivId; });
     var names = {};
     (invites.length ? await factory.table('candidates').whereIn('id', invites.map(function(i) { return i.candidateId; })).select('id', 'name', 'email') : [])
       .forEach(function(p) { names[p.id] = p; });
@@ -590,8 +702,24 @@ register({
     var origin = '';
     try { origin = new URL(String(process.env.INTERVIEW_LINK_URL)).origin; } catch (_) { origin = ''; }
     var STATE = { completed: 'Finished', ended_early: 'Ended early', started: 'Recording now', invited: 'Not started yet' };
+    // Who was sent the next round from this rollout (sendNextRound): "Next round · mail sent" (2026-12-22).
+    // var nextSent = {};
+    // (await factory.table('interview_rollouts').where({ fromRolloutId: r.id }).select('candidateIds'))
+    //   .forEach(function(x) { idsOf(x.candidateIds).forEach(function(id) { nextSent[id] = true; }); });
+    // The next round is in this same rollout now: an invite for another interview.
+    var nextSent = {};
+    // allInvites.forEach(function(i) { if (i.interviewId && i.interviewId !== r.interviewId) nextSent[i.candidateId] = true; });
+    // Sent a LATER round than this one (2026-12-22).
+    var here = order.indexOf(ivId);
+    allInvites.forEach(function(i) { if (i.interviewId && order.indexOf(i.interviewId) > here) nextSent[i.candidateId] = true; });
+    var officeSent = {};
+    (invites.length ? await interviews.scoped(ctx.knex('interview_events')).whereIn('inviteId', invites.map(function(i) { return i.id; })).where({ kind: 'office-interview-sent' }).select('inviteId') : [])
+      .forEach(function(e) { officeSent[e.inviteId] = true; });
     var rows = people.map(function(p) {
       var res = RESULT_SHOWN[p.result || 'pending'] || { text: p.result, tone: 'muted' };
+      if (p.result === 'next_round' && nextSent[p.candidateId]) res = { text: 'Next round · sent', tone: res.tone };
+      // A Selected candidate sent the office interview email (candidateAction, 2026-12-22).
+      if (p.result === 'selected' && officeSent[p.id]) res = { text: 'Selected · Office interview sent', tone: res.tone };
       var hasVideo = (p.status === 'completed' || p.status === 'ended_early') && origin;
       var f = profileOf[p.candidateId] || {};
       return {
@@ -601,6 +729,8 @@ register({
         contactNumber: f.contactNumber || '', collegeName: f.collegeName || '', course: f.course || '',
         dateOfBirth: f.dateOfBirth || '', dateOfBirthText: dob(f.dateOfBirth),
         address: f.address || '', resume: f.resume ? fileName(f.resume) : '',
+        // A long address made rows very tall: the table shows its start (2026-12-22); all of it is on the candidate's profile.
+        addressText: (function(a) { a = String(a || '').replace(/\s+/g, ' ').trim(); return a.length > 40 ? a.slice(0, 38).trim() + '…' : a; })(f.address),
         // "Open resume" in the row's menu: a signed address the new tab opens (routes/recordings.js).
         resumeUrl: f.resume ? require('../../routes/recordings').resumeLink(f.resume, interviews.mtOf(p)) : '',
         // Only Open resume (2026-12-22): no separate Download in the menu; the browser's PDF viewer has its own.
@@ -626,7 +756,9 @@ register({
       next_round: function(x) { return x.result === 'next_round'; },
       on_hold: function(x) { return x.result === 'on_hold'; },
       not_started: function(x) { return x.status === 'invited'; },
-      gave: function(x) { return x.status === 'completed'; },
+      // gave: function(x) { return x.status === 'completed'; },
+      // Gave interview = finished or ended early: both gave it (2026-12-22).
+      gave: function(x) { return x.status === 'completed' || x.status === 'ended_early'; },
       ended_early: function(x) { return x.status === 'ended_early'; },
       total: function() { return true; }
     };
@@ -642,10 +774,255 @@ register({
       if (inv) retakeOf[inv.candidateId] = true;
     });
     KPI.hold_retake = function(x) { return x.result === 'on_hold' || Boolean(retakeOf[x.candidateId]); };
+    // var kpis = {};
+    // Object.keys(KPI).forEach(function(k) { kpis[k] = rows.filter(KPI[k]).length; });
+    // var kpi = String((ctx.query && ctx.query.kpi) || '');
+    // if (KPI[kpi]) rows = rows.filter(KPI[kpi]);
+    // Each candidate counts ONCE (2026-12-22), by their newest link in this
+    // rollout: a retake's older link is not counted again. A card clicked
+    // shows those candidates (Total: all of them, once each).
+    var newest = {};
+    invites.forEach(function(i) { var x = newest[i.candidateId]; if (!x || new Date(i.recordCreatedDate) > new Date(x.recordCreatedDate)) newest[i.candidateId] = i; });
+    var once = rows.filter(function(x) { return newest[x.candidateId] && newest[x.candidateId].id === x.id; });
     var kpis = {};
-    Object.keys(KPI).forEach(function(k) { kpis[k] = rows.filter(KPI[k]).length; });
+    Object.keys(KPI).forEach(function(k) { kpis[k] = once.filter(KPI[k]).length; });
     var kpi = String((ctx.query && ctx.query.kpi) || '');
-    if (KPI[kpi]) rows = rows.filter(KPI[kpi]);
+    if (KPI[kpi]) rows = once.filter(KPI[kpi]);
     return { rows: rows, kpis: kpis };
   }
+// });
+}
+
+// A rollout's rounds, in order (2026-12-22): its own interview first, then
+// each next round in the order the interviews name each other
+// (nextInterviewId), then any round sent before a link was changed. Only
+// rounds somebody was sent are listed after the first.
+async function roundOrder(r) {
+  var sentIds = (await factory.table('interview_invites').where({ rolloutId: r.id }).select('interviewId'))
+    .map(function(i) { return i.interviewId; }).filter(Boolean);
+  var order = [r.interviewId];
+  var at = r.interviewId ? await factory.table('interviews').where({ id: r.interviewId }).first() : null;
+  while (at && at.nextInterviewId && order.indexOf(at.nextInterviewId) === -1) {
+    if (sentIds.indexOf(at.nextInterviewId) !== -1) order.push(at.nextInterviewId);
+    at = await factory.table('interviews').where({ id: at.nextInterviewId }).first();
+  }
+  sentIds.forEach(function(id) { if (order.indexOf(id) === -1) order.push(id); });
+  return order;
+}
+
+register({
+  name: 'rolloutCandidates',
+  event: 'listRows',
+  description: 'The candidates of one rollout: their state, their result and a link to their video.',
+  execute: async function(ctx) {
+    if (!ctx.record) return { rows: [] };
+    return roundRows(ctx, ctx.record.interviewId, await roundOrder(ctx.record));
+  }
 });
+
+// THE "OTHER ROUNDS" POPUP (interview_rollout_rounds, 2026-12-22): the button
+// on a rollout opens it on the same rollout. Results: one round at a time,
+// picked in the Round dropdown (Round 2 first); Details: every later round.
+register({
+  name: 'roundCandidates',
+  event: 'listRows',
+  description: 'The candidates of one later round of a rollout (the Round dropdown): their state, result and video.',
+  execute: async function(ctx) {
+    var r = ctx.record;
+    if (!r) return { rows: [] };
+    var order = await roundOrder(r);
+    var later = order.slice(1);
+    if (!later.length) return { rows: [] };
+    var named = {};
+    (await factory.table('interviews').whereIn('id', later).select('id', 'name')).forEach(function(x) { named[x.id] = x.name; });
+    // var asked = String((ctx.query && ctx.query.pick) || '');
+    // var value = later.indexOf(asked) !== -1 ? asked : later[0];
+    // The round chosen with "Choose round" at the top of the page (2026-12-22).
+    var value = chosenRoundOf(ctx.user, r, later);
+    var out = await roundRows(ctx, value, order);
+    // out.pick = { options: later.map(function(id, i) { return { key: id, label: 'Round ' + (i + 2) + ' — ' + (named[id] || 'Interview') }; }), value: value };
+    // The Round dropdown only when there is a choice: Round 2 and Round 3 or more (2026-12-22).
+    // if (later.length > 1) out.pick =
+    if (false) out.pick = { options: later.map(function(id, i) { return { key: id, label: 'Round ' + (i + 2) + ' — ' + (named[id] || 'Interview') }; }), value: value };
+    return out;
+  }
+});
+
+// The "Other rounds" button (2026-12-22): a page of its own, not a popup. It
+// saves and sends nothing; the rollout's page (ViewInterviewRollout.jsx,
+// onButtonDone) then goes to /interview-rollouts/<id>/rounds. The rounds
+// page's "Back to Round 1" is the same nothing (ViewInterviewRolloutRounds.jsx goes back).
+register({
+  name: 'openOtherRounds',
+  event: 'button',
+  description: 'Opens the page of the later rounds of this rollout (changes nothing).',
+  execute: async function() { return { message: 'Opening other rounds…' }; }
+});
+
+// "CHOOSE ROUND" (2026-12-22): which later round the Other rounds page shows,
+// Details and Results both. Kept per person and rollout in the API's memory:
+// nothing to save, and after a restart it is Round 2 again.
+var CHOSEN_ROUND = {};
+function chosenRoundKey(user, r) { return String((user && (user.id || user.email)) || '') + ':' + r.id; }
+function chosenRoundOf(user, r, later) {
+  var v = CHOSEN_ROUND[chosenRoundKey(user, r)];
+  return later.indexOf(v) !== -1 ? v : later[0];
+}
+
+register({
+  name: 'roundChoices',
+  event: 'buttonOptions',
+  // description: 'The later rounds of this rollout — what "Choose round" offers.',
+  // Every round, Round 1 too: the button is on the rollout page and the Other rounds page (2026-12-22).
+  description: 'Every round of this rollout (Round 1, 2, 3…) — what "Choose round" offers.',
+  execute: async function(ctx) {
+    var r = ctx.record || {};
+    var order = (await roundOrder(r)).filter(Boolean);
+    var later = order.slice(1);
+    var named = {};
+    (order.length ? await interviews.scoped(ctx.knex('interviews')).whereIn('id', order).select('id', 'name') : []).forEach(function(x) { named[x.id] = x.name; });
+    // The page asking: the rollout page shows Round 1; the Other rounds page the round chosen.
+    var now = ctx.screenKey === 'interview_rollout_view' ? order[0] : chosenRoundOf(ctx.user, r, later);
+    return order.map(function(id, i) { return { id: id, label: 'Round ' + (i + 1) + ' — ' + (named[id] || 'Interview'), sub: id === now ? 'Showing now' : '' }; });
+  }
+});
+
+register({
+  name: 'chooseRound',
+  event: 'button',
+  description: 'Shows one later round of this rollout on the Other rounds page (changes nothing saved).',
+  inputSchema: [{ name: 'round', type: 'string', required: true }],
+  execute: async function(o) {
+    var system = o.system;
+    var r = system.record;
+    // var later = (await roundOrder(r)).slice(1);
+    // var pick = String(o.input.round || '');
+    // if (later.indexOf(pick) === -1) system.reject('That round is not part of this rollout');
+    // CHOSEN_ROUND[chosenRoundKey(system.user, r)] = pick;
+    // var iv = await factory.table('interviews').where({ id: pick }).first('name');
+    // return { message: 'Showing Round ' + (later.indexOf(pick) + 2) + ' — ' + (iv ? iv.name : 'Interview') };
+    // Round 1 too (2026-12-22): "go" tells the page where to be — "first" the
+    // rollout page, "later" the Other rounds page (ViewInterviewRollout*.jsx).
+    var order = await roundOrder(r);
+    var pick = String(o.input.round || '');
+    var at = order.indexOf(pick);
+    if (at === -1) system.reject('That round is not part of this rollout');
+    if (at > 0) CHOSEN_ROUND[chosenRoundKey(system.user, r)] = pick;
+    var iv = await interviews.scoped(system.knex('interviews')).where({ id: pick }).first('name');
+    return { message: 'Showing Round ' + (at + 1) + ' — ' + (iv ? iv.name : 'Interview'), go: at === 0 ? 'first' : 'later' };
+  }
+});
+
+register({
+  name: 'roundDetails',
+  event: 'recordDetails',
+  description: 'The later rounds of a rollout: each with the same boxes as Round 1 (emails, reminders, interview, questions, message).',
+  execute: async function(ctx) {
+    // Each later round exactly as Round 1's Details, its header saying which round (2026-12-22).
+    var rr = ctx.record || {};
+    var all = (await roundOrder(rr)).slice(1);
+    var out = [];
+    // for (var n = 0; n < all.length; n++) out = out.concat((await detailsOfRound(ctx, all[n], n + 2)).sections);
+    // Only the round chosen with "Choose round" (2026-12-22); Round 2 until one is chosen.
+    if (all.length) {
+      var shown = chosenRoundOf(ctx.user, rr, all);
+      out = (await detailsOfRound(ctx, shown, all.indexOf(shown) + 2)).sections;
+    }
+    return { sections: out };
+  },
+  // The first version: one short box per round (not run).
+  executeShort: async function(ctx) {
+    var r = ctx.record || {};
+    var order = await roundOrder(r);
+    var later = order.slice(1);
+    var sections = [];
+    var line = function(count, words, tone) { return { label: words, text: String(count), tone: tone }; };
+    var allInvites = later.length ? await factory.table('interview_invites').where({ rolloutId: r.id }).whereIn('interviewId', later).select('candidateId', 'interviewId', 'status', 'recordCreatedDate') : [];
+    for (var ri = 0; ri < later.length; ri++) {
+      // A retake is another link: each candidate counts by their newest one.
+      var newest = {};
+      allInvites.filter(function(i) { return i.interviewId === later[ri]; })
+        .forEach(function(i) { var x = newest[i.candidateId]; if (!x || new Date(i.recordCreatedDate) > new Date(x.recordCreatedDate)) newest[i.candidateId] = i; });
+      var mine = Object.keys(newest).map(function(k) { return newest[k]; });
+      var riv = await factory.table('interviews').where({ id: later[ri] }).first('name');
+      var count = function(st) { return mine.filter(function(i) { return st.indexOf(i.status) !== -1; }).length; };
+      var qs = await factory.table('interview_questions').where({ interviewId: later[ri], isActive: true }).orderBy([{ column: 'position' }, { column: 'recordCreatedDate' }]).select('question');
+      sections.push({ title: 'Round ' + (ri + 2) + ' — ' + (riv ? riv.name : 'Interview'), rows: [
+        line(mine.length, 'Next round mail sent', 'violet'),
+        line(count(['completed', 'ended_early']), 'Gave interview', 'success')
+      ].concat(count(['ended_early']) ? [line(count(['ended_early']), 'Ended early', 'danger')] : [])
+       .concat(count(['started']) ? [line(count(['started']), 'Recording now', 'accent')] : [])
+       .concat([line(count(['invited']), 'Not given yet', 'warning'), { label: 'Questions', text: String(qs.length) }])
+       .concat(qs.map(function(q, i) { return { label: 'Q' + (i + 1), text: String(q.question || '') }; })) });
+    }
+    return { sections: sections };
+  }
+});
+
+// ── THE NEXT ROUND (2026-12-22) ─────────────────────────────────────────────
+// An interview may name its next round (interviews.nextInterviewId). When a
+// candidate of a rollout is given "Next round" (setCandidateResult), they get
+// that interview's invitation at once: in ONE next-round rollout per rollout
+// (interview_rollouts.fromRolloutId, made the first time), through the one send
+// path, sendTo. A person is sent the next round once only.
+// → { sent: true } | { said: why nothing was sent } ('' when no next round is set).
+async function sendNextRound(invite, system) {
+  var first = await factory.table('interviews').where({ id: invite.interviewId }).first();
+  var nextId = first && first.nextInterviewId;
+  // if (!nextId || nextId === first.id) return { said: '' };
+  // Said out loud (2026-12-22): why no next round mail went.
+  if (!nextId) return { said: 'no mail sent: "' + (first ? first.name : 'this interview') + '" has no next round interview set' };
+  if (nextId === first.id) return { said: 'no mail sent: "' + first.name + '" has itself as its next round — pick a different interview' };
+  var next = await factory.table('interviews').where({ id: nextId, isActive: true }).first();
+  if (!next) return { said: 'the next round interview no longer exists' };
+  if (next.status !== 'open') return { said: '"' + next.name + '" is closed — open it to send the next round' };
+  var company = (system.tenant && system.tenant.mtId1) || invite.mtId1 || null;
+  try {
+    await refuseSend(next, company, function(m) { var e = new Error(m); e.refused = true; throw e; });
+  } catch (err) {
+    if (err && err.refused) return { said: err.message };
+    throw err;
+  }
+  // A separate next-round rollout per rollout (above) is replaced (2026-12-22):
+  // the next round stays IN THIS SAME rollout - a new invite of it for the next
+  // interview - so its Details and the candidate's page show every round.
+  // var from = invite.rolloutId || 'none';
+  // var r = await factory.table('interview_rollouts').where({ interviewId: next.id, fromRolloutId: from, isActive: true }).first();
+  // if (!r) {
+  //   var made = await system.db('interview_rollouts').insert({
+  //     interviewId: next.id, candidateIds: '', fromRolloutId: from, sentAt: new Date(), sentCount: 0
+  //   }).returning('id');
+  //   var madeId = made[0] && (made[0].id || made[0]);
+  //   r = await factory.table('interview_rollouts').where({ id: madeId }).first();
+  // }
+  // var inIt = idsOf(r.candidateIds);
+  // if (inIt.indexOf(invite.candidateId) !== -1) return { said: 'the next round "' + next.name + '" was already sent to them' };
+  // var person = await factory.table('candidates').where({ id: invite.candidateId, isActive: true }).first();
+  // if (!person) return { said: 'this candidate no longer exists' };
+  // var out = await sendTo(r, next, [person], { knex: system.knex, company: company, by: system.user && (system.user.name || system.user.email) || '' });
+  // var notSent = [r.notSent].concat(out.notSent).filter(Boolean);
+  // await factory.table('interview_rollouts').where({ id: r.id }).update({
+  //   candidateIds: inIt.concat([person.id]).join(','),
+  //   sentCount: (Number(r.sentCount) || 0) + out.sent,
+  //   notSent: notSent.length ? notSent.join('\n') : null
+  // });
+  // if (!out.sent) return { said: 'the next round mail was not sent: ' + out.notSent.join('; ') };
+  var r = invite.rolloutId ? await factory.table('interview_rollouts').where({ id: invite.rolloutId, isActive: true }).first() : null;
+  if (!r) return { said: 'no mail sent: this result is not part of a rollout' };
+  var had = await factory.table('interview_invites').where({ rolloutId: r.id, candidateId: invite.candidateId, interviewId: next.id }).first('id');
+  if (had) return { said: 'the next round "' + next.name + '" was already sent to them' };
+  var person = await factory.table('candidates').where({ id: invite.candidateId, isActive: true }).first();
+  if (!person) return { said: 'this candidate no longer exists' };
+  // The round 1 extra questions and message are not the next round's.
+  var out = await sendTo(Object.assign({}, r, { extraQuestions: null, message: null }), next, [person], { knex: system.knex, company: company, by: system.user && (system.user.name || system.user.email) || '' });
+  if (out.notSent.length) {
+    // var notSent = [r.notSent].concat(out.notSent).filter(Boolean);
+    // Marked with the round's interview, so each round's Details shows its own (2026-12-22).
+    var notSent = [r.notSent].concat(out.notSent.map(function(l) { return '[' + next.name + '] ' + l; })).filter(Boolean);
+    await factory.table('interview_rollouts').where({ id: r.id }).update({ notSent: notSent.join('\n') });
+  }
+  if (!out.sent) return { said: 'the next round mail was not sent: ' + out.notSent.join('; ') };
+  return { sent: true, name: next.name };
+}
+
+module.exports = { sendNextRound: sendNextRound };

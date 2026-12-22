@@ -10,6 +10,7 @@ import EditCandidate from './pages/EditCandidate.jsx'
 import InterviewRollouts from './pages/InterviewRollouts.jsx'
 import EditInterviewRollout from './pages/EditInterviewRollout.jsx'
 import ViewInterviewRollout from './pages/ViewInterviewRollout.jsx'
+import ViewInterviewRolloutRounds from './pages/ViewInterviewRolloutRounds.jsx'
 import InterviewSession from './pages/InterviewSession.jsx'
 import MyInterviews from './pages/MyInterviews.jsx'
 import Team from './pages/Team.jsx'
@@ -114,6 +115,7 @@ export default function App() {
         <Route path="/interview-rollouts/new" element={<EditInterviewRollout />} />
         {/* <Route path="/interview-rollouts/:id" element={<EditInterviewRollout />} /> */}
         <Route path="/interview-rollouts/:id" element={<ViewInterviewRollout />} />
+        <Route path="/interview-rollouts/:id/rounds" element={<ViewInterviewRolloutRounds />} />
         <Route path="/team" element={<Team />} />
         <Route path="/email-templates" element={<EmailTemplates />} />
         {/* The email designer on one template, by its name (web only). */}

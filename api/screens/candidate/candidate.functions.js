@@ -16,6 +16,8 @@ var interviews = require('../../interviews');
 // sendEmail — the same way a rollout sends its invitation.
 var email = require('@xeplr/email');
 var REJECTION_EMAIL = 'Rejection';
+// A Selected candidate's in-person interview (2026-12-22): migrations-email/hirix_email_0004.
+var OFFICE_EMAIL = 'Office interview';
 
 // Written by the server only — the recorder, the storage, these functions.
 // The form loads them (hidden) and sends them back; a save never changes them.
@@ -201,6 +203,7 @@ var EVENT_WORDS = {
   reminded: function(d) { return 'Reminded by email' + (d && d.by ? ' by ' + d.by : ''); },
   'remind-failed': function(d) { return '⚠ The reminder email was not sent' + (d && d.reason ? ': ' + d.reason : ''); },
   'rejection-sent': function(d) { return 'Rejection email sent' + (d && d.by ? ' (by ' + d.by + ')' : ''); },
+  'office-interview-sent': function(d) { return 'Office interview email sent' + (d && d.date ? ' — ' + d.date + (d.time ? ', ' + d.time : '') : '') + (d && d.venue ? ' at ' + d.venue : '') + (d && d.by ? ' (by ' + d.by + ')' : ''); },
   'send-again': function(d) { return 'Sending the recording again' + (d && d.by ? ' (' + d.by + ')' : ''); },
   result: function(d) { return 'Result: ' + (d && d.result) + (d && d.by ? ' (by ' + d.by + ')' : '') + (d && d.note ? ' — ' + d.note : ''); }
 };
@@ -242,9 +245,14 @@ register({
     { name: 'do', type: 'string', required: true, options: [
       { value: 'retry_upload', label: 'Send the recording again' },
       { value: 'new_link', label: 'New link — another attempt' },
-      { value: 'send_rejection', label: 'Send the rejection email' }
+      { value: 'send_rejection', label: 'Send the rejection email' },
+      { value: 'send_office_interview', label: 'Invite to an office interview' }
     ] },
-    { name: 'note', type: 'string' }
+    { name: 'note', type: 'string' },
+    // The office interview's day, time and place, typed when the button is pressed (2026-12-22).
+    { name: 'interviewDate', type: 'string' },
+    { name: 'interviewTime', type: 'string' },
+    { name: 'venue', type: 'string' }
   ],
   execute: async function(o) {
     var input = o.input;
@@ -306,6 +314,35 @@ register({
       await interviews.addEvent(c.id, 'rejection-sent', null, { by: by, to: c.email });
       return { message: 'Rejection email sent to ' + c.name + ' (' + c.email + ').' };
     }
+    // THE OFFICE INTERVIEW EMAIL (2026-12-22): only once the result is Selected;
+    // an in-person interview, no link and no questions. The day, time and place
+    // are typed in the button's form; the candidate's page keeps what was sent.
+    if (input.do === 'send_office_interview') {
+      if (c.result !== 'selected') system.reject('Set the result to Selected first.');
+      if (!c.email) system.reject('This candidate has no email address.');
+      var day = String(input.interviewDate || '').trim();
+      var at = String(input.interviewTime || '').trim().slice(0, 40);
+      var place = String(input.venue || '').trim().slice(0, 500);
+      if (!day || !at || !place) system.reject('Fill in the date, time and venue.');
+      var provider2 = String(process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+      if (provider2 === 'smtp' && !(process.env.SMTP_HOST && process.env.SMTP_FROM)) system.reject('Email is not set up yet — a Super Admin fills in the mail server in App settings');
+      var company2 = (system.tenant && system.tenant.mtId1) || c.mtId1 || null;
+      var store2 = await email.initTemplates();
+      if (!(await store2.get(OFFICE_EMAIL, company2 || null))) system.reject('The email "' + OFFICE_EMAIL + '" no longer exists — add it again in Email templates');
+      var job2 = await interviews.interviewById(c.interviewId);
+      var firm2 = company2 ? await system.knex('companies').where({ id: company2 }).first('name') : null;
+      // "2026-12-26" → "Saturday, 26 December 2026"
+      var shown = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(day + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : day;
+      var said2 = input.note ? String(input.note).slice(0, 2000) : '';
+      var mail2 = await email.renderTemplate(OFFICE_EMAIL, {
+        name: c.name, companyName: (firm2 && firm2.name) || 'The hiring team', interviewName: (job2 && job2.name) || 'the role',
+        date: shown, time: at, venue: place, note: said2
+      }, { mtId1: company2, strict: false });
+      var res2 = await runAction(builtins.sendEmail, { to: [c.email], subject: mail2.subject, html: mail2.html });
+      if (res2.status !== 'success') system.reject('The office interview email could not be sent: ' + ((res2.error && res2.error.message) || 'the mail server refused it'));
+      await interviews.addEvent(c.id, 'office-interview-sent', null, { by: by, to: c.email, date: shown, time: at, venue: place, note: said2 || undefined });
+      return { message: 'Office interview email sent to ' + c.name + ' (' + c.email + ') — ' + shown + ', ' + at + '.' };
+    }
     system.reject('Unknown action');
   }
 });
@@ -343,7 +380,19 @@ register({
     await system.db('interview_invites').where({ id: c.id }).update(change);
     await interviews.addEvent(c.id, 'result', null, { result: RESULT_WORDS[input.result] || input.result, by: by, note: note || undefined });
     await interviews.touchCandidate(c.candidateId);
-    return { message: c.name + ': ' + (RESULT_WORDS[input.result] || input.result) };
+    // return { message: c.name + ': ' + (RESULT_WORDS[input.result] || input.result) };
+    // "Next round" sends the interview's next round at once, when it names one (2026-12-22).
+    var said = c.name + ': ' + (RESULT_WORDS[input.result] || input.result);
+    if (input.result === 'next_round') {
+      var next = await require('../interview_rollout/interview-rollout.functions').sendNextRound(c, system);
+      if (next.sent) {
+        said += ' — "' + next.name + '" sent to them';
+        await interviews.addEvent(c.id, 'next-round-sent', null, { by: by, interview: next.name });
+      } else if (next.said) {
+        said += ' — ' + next.said;
+      }
+    }
+    return { message: said };
   }
 });
 

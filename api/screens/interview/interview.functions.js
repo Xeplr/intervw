@@ -20,6 +20,11 @@ register({
     if (['s3', 'google_drive', 'google_drive_personal'].indexOf(storage.connectionType) === -1) {
       ctx.reject('"' + storage.label + '" is not an S3 bucket or a Google Drive folder', { field: 'storageId' });
     }
+    // "Next round interview" must be ANOTHER interview (2026-12-22).
+    var next = ctx.values.nextInterviewId;
+    if (next && !ctx.isNew && next === (ctx.id || ctx.values.id)) {
+      ctx.reject('Pick a different interview for the next round — not this same one', { field: 'nextInterviewId' });
+    }
     return Object.assign({}, ctx.values, { name: name });
   }
 });

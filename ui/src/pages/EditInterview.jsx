@@ -91,9 +91,18 @@ export default function EditInterview({ record }) {
 
   if (error) return <div className="app-error">Could not load the interview form — {error}</div>
   if (!screen || (id && id !== 'new' && !rec)) return null
+  // A NEW interview does not show "Next round interview" (2026-12-22): its next
+  // round is usually not made yet; it is picked when the interview is edited.
+  // ui-factory has no "only when editing" setting for a field, so the page
+  // hides it on New (the server and the table are unchanged).
+  const isNew = !id || id === 'new'
+  const shown = isNew
+    ? { ...screen, nodes: (screen.nodes || []).map((n) => (n.props && n.props.name === 'nextInterviewId' ? { ...n, props: { ...n.props, hidden: true } } : n)) }
+    : screen
   return (
     <FactoryScreen
-      document={screen}
+      // document={screen}
+      document={shown}
       record={rec}
       {...factory.screenProps}
       hooks={interviewHooks}
