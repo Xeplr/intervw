@@ -603,7 +603,8 @@ register({
         address: f.address || '', resume: f.resume ? fileName(f.resume) : '',
         // "Open resume" in the row's menu: a signed address the new tab opens (routes/recordings.js).
         resumeUrl: f.resume ? require('../../routes/recordings').resumeLink(f.resume, interviews.mtOf(p)) : '',
-        resumeDownloadUrl: f.resume ? require('../../routes/recordings').resumeLink(f.resume, interviews.mtOf(p)) + '?download=1' : '',
+        // Only Open resume (2026-12-22): no separate Download in the menu; the browser's PDF viewer has its own.
+        // resumeDownloadUrl: f.resume ? require('../../routes/recordings').resumeLink(f.resume, interviews.mtOf(p)) + '?download=1' : '',
         candidateId: p.candidateId,
         status: p.status, statusText: STATE[p.status] || p.status || '',
         result: p.result || 'pending', resultText: res.text, resultTone: res.tone,

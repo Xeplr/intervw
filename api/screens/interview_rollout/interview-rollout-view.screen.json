@@ -77,8 +77,7 @@
         "openIn": "popup",
         "rowOpen": true,
         "rowMenu": [
-          { "label": "Open resume", "action": "link", "field": "resumeUrl" },
-          { "label": "Download resume", "action": "link", "field": "resumeDownloadUrl" }
+          { "label": "Open resume", "action": "link", "field": "resumeUrl" }
         ],
         "search": {
           "placeholder": "Search by name or email"

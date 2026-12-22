@@ -273,7 +273,9 @@ resume.get('/:token', function(req, res) {
       var file = await require('@xeplr/factory').stores().files.download(p.f);
       var ext = require('path').extname(file.name || file.path).toLowerCase();
       // ?download=1 ("Download resume"): saved, not shown.
-      if (INLINE[ext] && !req.query.download) {
+      // if (INLINE[ext] && !req.query.download) {
+      // Only Open resume (2026-12-22): a PDF or picture is always shown.
+      if (INLINE[ext]) {
         res.setHeader('Content-Type', INLINE[ext]);
         res.setHeader('Content-Disposition', 'inline; filename="' + String(file.name || 'resume' + ext).replace(/[^\w.\- ]/g, '_') + '"');
         return fs.createReadStream(file.path).pipe(res);
