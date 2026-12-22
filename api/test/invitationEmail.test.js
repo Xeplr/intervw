@@ -135,7 +135,9 @@ test('an interview offers this company\'s emails; "Make a copy…" makes another
   // The "Rejection" email (migrations-email/hirix_email_0002_rejection.sql) is a default too.
   // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Rejection']);
   // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
-  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Rejection']);
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Rejection']);
+  // The "Office interview" email (hirix_email_0004_office_interview.sql) is a default too.
+  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
 
   var rows = await call('GET', '/rows/email_template_list');
   var invitation = rows.body.dataArray[0].rows.find(function(r) { return r.name === 'Interview invitation'; });
@@ -155,7 +157,9 @@ test('an interview offers this company\'s emails; "Make a copy…" makes another
   // The "Rejection" email (migrations-email/hirix_email_0002_rejection.sql) is a default too.
   // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Rejection']);
   // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
-  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Rejection']);
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Rejection']);
+  // The "Office interview" email (hirix_email_0004_office_interview.sql) is a default too.
+  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
 
   var picked = await anInterview('Campus invite');
   var before = smtp.messages.length;

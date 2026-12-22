@@ -1,0 +1,240 @@
+{
+  "kind": "xeplr-screen",
+  "version": 1,
+  "id": "interview_rollout_rounds",
+  "name": "Interview rollout",
+  "units": "fraction",
+  "aspect": 1,
+  "width": 1400,
+  "layout": "flow",
+  "nodes": [
+    {
+      "id": "tabs",
+      "type": "stepper",
+      "x": 0.04,
+      "y": 0.12,
+      "w": 0.3,
+      "h": 0.07,
+      "z": 1,
+      "props": {
+        "steps": [
+          {
+            "key": "details",
+            "label": "Details"
+          },
+          {
+            "key": "results",
+            "label": "Results"
+          }
+        ],
+        "display": "tabs"
+      }
+    },
+    {
+      "id": "details",
+      "type": "details",
+      "x": 0.04,
+      "y": 0.2,
+      "w": 0.92,
+      "h": 0.6,
+      "z": 2,
+      "props": {
+        "title": "",
+        "detailsFrom": "roundDetails",
+        "columns": 1,
+        "empty": "No other round sent from this rollout yet."
+      },
+      "step": {
+        "of": "tabs",
+        "index": 0
+      }
+    },
+    {
+      "id": "results",
+      "type": "list",
+      "x": 0.04,
+      "y": 0.2,
+      "w": 0.92,
+      "h": 0.6,
+      "z": 3,
+      "step": {
+        "of": "tabs",
+        "index": 1
+      },
+      "props": {
+        "title": "Candidates",
+        "pageSize": 20,
+        "actions": [],
+        "rowsFrom": "roundCandidates",
+        "kpis": [
+          {
+            "key": "total",
+            "label": "Total candidates",
+            "tone": "info"
+          },
+          {
+            "key": "not_started",
+            "label": "Not started yet",
+            "tone": "warning"
+          },
+          {
+            "key": "gave",
+            "label": "Gave interview",
+            "tone": "success"
+          },
+          {
+            "key": "selected",
+            "label": "Selected",
+            "tone": "success"
+          },
+          {
+            "key": "rejected",
+            "label": "Rejected",
+            "tone": "danger"
+          },
+          {
+            "key": "next_round",
+            "label": "Next round",
+            "tone": "accent"
+          },
+          {
+            "key": "hold_retake",
+            "label": "On hold / Retake",
+            "tone": "violet"
+          }
+        ],
+        "editScreen": "interview_invite_view",
+        "openIn": "popup",
+        "rowOpen": true,
+        "rowMenu": [
+          {
+            "label": "Open resume",
+            "action": "link",
+            "field": "resumeUrl"
+          }
+        ],
+        "search": {
+          "placeholder": "Search by name or email"
+        },
+        "columns": [
+          {
+            "field": "name",
+            "label": "Candidate",
+            "sub": "email"
+          },
+          {
+            "field": "contactNumber",
+            "label": "Contact number"
+          },
+          {
+            "field": "collegeName",
+            "label": "College name"
+          },
+          {
+            "field": "course",
+            "label": "Course / degree"
+          },
+          {
+            "field": "dateOfBirth",
+            "label": "Date of birth",
+            "text": "dateOfBirthText"
+          },
+          {
+            "field": "resume",
+            "label": "Resume",
+            "sortable": false
+          },
+          {
+            "field": "address",
+            "label": "Address",
+            "text": "addressText",
+            "sortable": false
+          },
+          {
+            "field": "status",
+            "label": "Status",
+            "text": "statusText"
+          },
+          {
+            "field": "video",
+            "label": "Interview video",
+            "text": "videoText",
+            "toneFrom": "videoTone",
+            "display": "chip",
+            "sortable": false
+          },
+          {
+            "field": "result",
+            "label": "Result",
+            "text": "resultText",
+            "toneFrom": "resultTone"
+          },
+          {
+            "field": "feedback",
+            "label": "Feedback",
+            "sortable": false
+          }
+        ],
+        "empty": "No other round sent from this rollout yet."
+      }
+    },
+    {
+      "id": "back",
+      "type": "buttons",
+      "x": 0.04,
+      "y": 0.02,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 4,
+      "props": {
+        "title": "",
+        "buttons": [
+          {
+            "id": "chooseRound",
+            "label": "Choose round",
+            "action": "chooseRound",
+            "ask": {
+              "title": "Which round to show",
+              "fields": [
+                {
+                  "name": "round",
+                  "label": "Round",
+                  "type": "choice",
+                  "required": true,
+                  "optionsFrom": "roundChoices"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "remindBar",
+      "type": "buttons",
+      "x": 0.36,
+      "y": 0.12,
+      "w": 0.6,
+      "h": 0.07,
+      "z": 5,
+      "props": {
+        "title": "",
+        "buttons": [
+          {
+            "id": "remind",
+            "label": "Remind",
+            "action": "remindRollout",
+            "params": {
+              "round": "later"
+            },
+            "ask": {
+              "title": "Remind everyone in the other rounds who hasn't started",
+              "note": "A line to add to the email (optional)"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "source": "interview_rollouts"
+}

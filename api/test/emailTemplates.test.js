@@ -86,7 +86,9 @@ test('a company changes it in the designer: its own copy; every other company ke
   // The "Rejection" email (migrations-email/hirix_email_0002_rejection.sql) is a default too.
   // assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Your application with {{companyName}}', 'Your interview with {{companyName}}']);
   // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
-  assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
+  // assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
+  // The "Office interview" email (hirix_email_0004_office_interview.sql) is a default too.
+  assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['In-person interview with {{companyName}}', 'Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
 });
 
 test('no company chosen, or no permission: refused before any template is read', async function(t) {

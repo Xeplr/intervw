@@ -13,7 +13,7 @@
       "type": "stepper",
       "x": 0.04,
       "y": 0.12,
-      "w": 0.92,
+      "w": 0.3,
       "h": 0.07,
       "z": 1,
       "props": {
@@ -66,18 +66,51 @@
         "actions": [],
         "rowsFrom": "rolloutCandidates",
         "kpis": [
-          { "key": "not_started", "label": "Not started yet", "tone": "warning" },
-          { "key": "gave", "label": "Gave interview", "tone": "success" },
-          { "key": "selected", "label": "Selected", "tone": "success" },
-          { "key": "rejected", "label": "Rejected", "tone": "danger" },
-          { "key": "next_round", "label": "Next round", "tone": "accent" },
-          { "key": "hold_retake", "label": "On hold / Retake", "tone": "violet" }
+          {
+            "key": "total",
+            "label": "Total candidates",
+            "tone": "info"
+          },
+          {
+            "key": "not_started",
+            "label": "Not started yet",
+            "tone": "warning"
+          },
+          {
+            "key": "gave",
+            "label": "Gave interview",
+            "tone": "success"
+          },
+          {
+            "key": "selected",
+            "label": "Selected",
+            "tone": "success"
+          },
+          {
+            "key": "rejected",
+            "label": "Rejected",
+            "tone": "danger"
+          },
+          {
+            "key": "next_round",
+            "label": "Next round",
+            "tone": "accent"
+          },
+          {
+            "key": "hold_retake",
+            "label": "On hold / Retake",
+            "tone": "violet"
+          }
         ],
         "editScreen": "interview_invite_view",
         "openIn": "popup",
         "rowOpen": true,
         "rowMenu": [
-          { "label": "Open resume", "action": "link", "field": "resumeUrl" }
+          {
+            "label": "Open resume",
+            "action": "link",
+            "field": "resumeUrl"
+          }
         ],
         "search": {
           "placeholder": "Search by name or email"
@@ -113,6 +146,7 @@
           {
             "field": "address",
             "label": "Address",
+            "text": "addressText",
             "sortable": false
           },
           {
@@ -193,9 +227,43 @@
             }
           },
           {
+            "id": "chooseRound",
+            "label": "Choose round",
+            "action": "chooseRound",
+            "ask": {
+              "title": "Which round to show",
+              "fields": [
+                {
+                  "name": "round",
+                  "label": "Round",
+                  "type": "choice",
+                  "required": true,
+                  "optionsFrom": "roundChoices"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "remindBar",
+      "type": "buttons",
+      "x": 0.36,
+      "y": 0.12,
+      "w": 0.6,
+      "h": 0.07,
+      "z": 5,
+      "props": {
+        "title": "",
+        "buttons": [
+          {
             "id": "remind",
             "label": "Remind",
             "action": "remindRollout",
+            "params": {
+              "round": "first"
+            },
             "ask": {
               "title": "Remind everyone who hasn't started",
               "note": "A line to add to the email (optional)"

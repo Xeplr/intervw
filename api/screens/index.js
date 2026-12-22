@@ -48,6 +48,8 @@ module.exports = {
     require('./interview_rollout/interview-rollout-edit.screen.json'),
     require('./interview_rollout/interview-rollout-list.screen.json'),
     require('./interview_rollout/interview-rollout-view.screen.json'),
+    // The "Other rounds" popup a rollout's button opens (2026-12-22): its later rounds.
+    require('./interview_rollout/interview-rollout-rounds.screen.json'),
     // A candidate's result, given after watching the video (the rollout's Results tab).
     // require('./candidate_result/candidate-result.screen.json'),
     // Rounds (2026-12-15): each interview sent to a candidate is an INVITE with its

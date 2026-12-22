@@ -232,6 +232,47 @@
                 "value": "started"
               }
             ]
+          },
+          {
+            "id": "sendOfficeInterview",
+            "label": "Invite to office interview",
+            "action": "candidateAction",
+            "params": {
+              "do": "send_office_interview"
+            },
+            "ask": {
+              "title": "Invite to an office interview",
+              "message": "The candidate gets the \"Office interview\" email (Email templates) now — no link and no questions.",
+              "note": "A note for the candidate (optional)",
+              "fields": [
+                {
+                  "name": "interviewDate",
+                  "label": "Date",
+                  "type": "date",
+                  "required": true,
+                  "min": "today"
+                },
+                {
+                  "name": "interviewTime",
+                  "label": "Time (e.g. 11:00 AM)",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "venue",
+                  "label": "Venue (office address)",
+                  "type": "text",
+                  "required": true
+                }
+              ]
+            },
+            "when": [
+              {
+                "field": "result",
+                "op": "eq",
+                "value": "selected"
+              }
+            ]
           }
         ]
       }
