@@ -5,7 +5,7 @@
   "name": "Interview rollout",
   "units": "fraction",
   "aspect": 1,
-  "width": 800,
+  "width": 1400,
   "layout": "flow",
   "nodes": [
     {
@@ -76,6 +76,10 @@
         "editScreen": "interview_invite_view",
         "openIn": "popup",
         "rowOpen": true,
+        "rowMenu": [
+          { "label": "Open resume", "action": "link", "field": "resumeUrl" },
+          { "label": "Download resume", "action": "link", "field": "resumeDownloadUrl" }
+        ],
         "search": {
           "placeholder": "Search by name or email"
         },
@@ -84,6 +88,33 @@
             "field": "name",
             "label": "Candidate",
             "sub": "email"
+          },
+          {
+            "field": "contactNumber",
+            "label": "Contact number"
+          },
+          {
+            "field": "collegeName",
+            "label": "College name"
+          },
+          {
+            "field": "course",
+            "label": "Course / degree"
+          },
+          {
+            "field": "dateOfBirth",
+            "label": "Date of birth",
+            "text": "dateOfBirthText"
+          },
+          {
+            "field": "resume",
+            "label": "Resume",
+            "sortable": false
+          },
+          {
+            "field": "address",
+            "label": "Address",
+            "sortable": false
           },
           {
             "field": "status",

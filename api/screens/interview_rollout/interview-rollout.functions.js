@@ -392,7 +392,9 @@ register({
     // The rollout in counts (2026-12-19): Emails, Interview, Questions. Each
     // candidate's own row (video, result, feedback) is the Results tab's.
     }];
-    var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'recordCreatedDate');
+    // var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'recordCreatedDate');
+    // startedAt / finishedAt too: each reminder's "Not reminded" says how things stood at that press (2026-12-22).
+    var invites = await factory.table('interview_invites').where({ rolloutId: r.id }).select('id', 'candidateId', 'status', 'expiresAt', 'startedAt', 'finishedAt', 'recordCreatedDate');
     // A retake is another invite in the same rollout: a candidate counts by the newest.
     var latest = {};
     invites.forEach(function(i) { var x = latest[i.candidateId]; if (!x || new Date(i.recordCreatedDate) > new Date(x.recordCreatedDate)) latest[i.candidateId] = i; });
@@ -461,12 +463,46 @@ register({
     // Reminders (2026-12-20): each press of Remind, newest first - the day, the
     // time, how many it went to - then how many never got one, and why.
     var howMany = function(x) { return x + (x === 1 ? ' candidate' : ' candidates'); };
-    var remindRows = presses.slice().reverse().map(function(p) {
-      return {
+    // var remindRows = presses.slice().reverse().map(function(p) {
+    //   return {
+    //     label: p.at.toLocaleDateString('en-GB', { weekday: 'long' }) + ', ' + p.at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    //     text: 'Sent to ' + howMany(p.sent) + (p.failed ? ' (' + p.failed + ' failed)' : ''),
+    //     tone: p.failed ? 'warning' : 'violet'
+    //   };
+    // });
+    // Each press of Remind gets its own "Not reminded" line under it (2026-12-22):
+    // who was in the rollout at that moment and got no reminder in that press, and
+    // why, as things stood then. A candidate added later is not counted in it.
+    var remindRows = [];
+    presses.slice().reverse().forEach(function(p) {
+      remindRows.push({
         label: p.at.toLocaleDateString('en-GB', { weekday: 'long' }) + ', ' + p.at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
         text: 'Sent to ' + howMany(p.sent) + (p.failed ? ' (' + p.failed + ' failed)' : ''),
         tone: p.failed ? 'warning' : 'violet'
-      };
+      });
+      // The moment that press finished: its last mail.
+      var t = Math.max(p.at.getTime(), p.last ? p.last.getTime() : 0);
+      var thenWhy = {}, left = 0;
+      ids.forEach(function(id) {
+        // The candidate's newest link that already existed at that press.
+        var i = null;
+        invites.forEach(function(x) { if (x.candidateId === id && new Date(x.recordCreatedDate).getTime() <= t && (!i || new Date(x.recordCreatedDate) > new Date(i.recordCreatedDate))) i = x; });
+        if (!i || p.invites[i.id]) return;
+        var at = function(v) { return v && new Date(v).getTime() <= t; };
+        // No time kept (older rows): the status as it is now.
+        var done = i.status === 'completed' || i.status === 'ended_early';
+        var reason = (at(i.finishedAt) || (done && !i.finishedAt)) ? (i.status === 'ended_early' ? 'ended the interview early' : 'already gave the interview')
+          : (at(i.startedAt) || (i.status === 'started' && !i.startedAt)) ? 'was recording'
+          : at(i.expiresAt) ? 'link expired'
+          : 'not reminded';
+        thenWhy[reason] = (thenWhy[reason] || 0) + 1;
+        left++;
+      });
+      remindRows.push({
+        label: 'Not reminded',
+        text: howMany(left) + (left ? ' (' + Object.keys(thenWhy).map(function(k) { return thenWhy[k] + ' ' + k; }).join(', ') + ')' : ''),
+        tone: left ? 'warning' : 'muted'
+      });
     });
     if (!remindRows.length) remindRows.push({ label: 'Reminder', text: 'No reminder sent yet', tone: 'muted' });
     var why = {};
@@ -483,11 +519,12 @@ register({
         : 'Remind not pressed yet';
       why[reason] = (why[reason] || 0) + 1;
     });
-    remindRows.push({
-      label: 'Not reminded',
-      text: howMany(missed.length) + (missed.length ? ' (' + Object.keys(why).map(function(k) { return why[k] + ' ' + k; }).join(', ') + ')' : ''),
-      tone: missed.some(function(id) { return remindFailed[id]; }) ? 'danger' : missed.length ? 'warning' : 'muted'
-    });
+    // One overall "Not reminded" line replaced by one under each reminder (2026-12-22).
+    // remindRows.push({
+    //   label: 'Not reminded',
+    //   text: howMany(missed.length) + (missed.length ? ' (' + Object.keys(why).map(function(k) { return why[k] + ' ' + k; }).join(', ') + ')' : ''),
+    //   tone: missed.some(function(id) { return remindFailed[id]; }) ? 'danger' : missed.length ? 'warning' : 'muted'
+    // });
     sections.push({ title: 'Reminders', rows: remindRows });
     var iv = [line(n('completed'), 'Gave interview', 'success')];
     if (n('ended_early')) iv.push(line(n('ended_early'), 'Ended early', 'danger'));
@@ -538,15 +575,35 @@ register({
       .forEach(function(p) { names[p.id] = p; });
     var people = invites.map(function(i) { var p = names[i.candidateId] || {}; return Object.assign({}, i, { name: p.name || '', email: p.email || '' }); })
       .sort(function(a, b) { return a.name.localeCompare(b.name); });
+    // The details form each candidate filled before the video (candidate_profiles),
+    // shown as columns of the Results tab (2026-12-22). One per person; the newest wins.
+    var profileOf = {};
+    (invites.length ? await factory.table('candidate_profiles').whereIn('candidateId', invites.map(function(i) { return i.candidateId; })).orderBy('recordCreatedDate').select('candidateId', 'contactNumber', 'collegeName', 'course', 'dateOfBirth', 'address', 'resume') : [])
+      .forEach(function(f) { profileOf[f.candidateId] = f; });
+    var dob = function(v) {
+      if (!v) return '';
+      var d = v instanceof Date ? v : new Date(String(v).slice(0, 10) + 'T00:00:00');
+      return isNaN(d) ? String(v) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    };
+    // A stored file is "<folder>/<id>__<name>": the name the candidate uploaded.
+    var fileName = function(v) { var s = String(v || '').split('/').pop(); var at = s.indexOf('__'); return at === -1 ? s : s.slice(at + 2); };
     var origin = '';
     try { origin = new URL(String(process.env.INTERVIEW_LINK_URL)).origin; } catch (_) { origin = ''; }
     var STATE = { completed: 'Finished', ended_early: 'Ended early', started: 'Recording now', invited: 'Not started yet' };
     var rows = people.map(function(p) {
       var res = RESULT_SHOWN[p.result || 'pending'] || { text: p.result, tone: 'muted' };
       var hasVideo = (p.status === 'completed' || p.status === 'ended_early') && origin;
+      var f = profileOf[p.candidateId] || {};
       return {
         id: p.id,
         name: p.name, email: p.email,
+        // The details form's answers ('' when the form is not filled yet).
+        contactNumber: f.contactNumber || '', collegeName: f.collegeName || '', course: f.course || '',
+        dateOfBirth: f.dateOfBirth || '', dateOfBirthText: dob(f.dateOfBirth),
+        address: f.address || '', resume: f.resume ? fileName(f.resume) : '',
+        // "Open resume" in the row's menu: a signed address the new tab opens (routes/recordings.js).
+        resumeUrl: f.resume ? require('../../routes/recordings').resumeLink(f.resume, interviews.mtOf(p)) : '',
+        resumeDownloadUrl: f.resume ? require('../../routes/recordings').resumeLink(f.resume, interviews.mtOf(p)) + '?download=1' : '',
         candidateId: p.candidateId,
         status: p.status, statusText: STATE[p.status] || p.status || '',
         result: p.result || 'pending', resultText: res.text, resultTone: res.tone,

@@ -58,7 +58,11 @@ function buildApp(extraRoutes, opts) {
       // saved by @xeplr/factory's own router behind the link's gate
       // (routes/candidateForm.js) — the link's token is the key, and it allows
       // saving that one form only.
-      publicPaths: ['/health', '/api/interview-session', '/api/recording-play', '/api/google-drive-callback', '/api/interview-form']
+      // publicPaths: ['/health', '/api/interview-session', '/api/recording-play', '/api/google-drive-callback', '/api/interview-form']
+      // + '/api/resume-file': a candidate's resume opened from a rollout's
+      // Results tab, in a new tab (routes/recordings.js resume) — signed and
+      // short-lived like a recording's play address; the address is the key.
+      publicPaths: ['/health', '/api/interview-session', '/api/recording-play', '/api/google-drive-callback', '/api/interview-form', '/api/resume-file']
     },
     log: { logDir: process.env.LOG_DIR || './logs' },
     // Puts the request's x-company-id on every query: rows are
@@ -86,6 +90,8 @@ function buildApp(extraRoutes, opts) {
         catalog: require('./routes/recordings').watchCatalog
       },
       '/api/recording-play': require('./routes/recordings').play,
+      // A CANDIDATE'S RESUME from the Results tab — public, signed (see publicPaths).
+      '/api/resume-file': require('./routes/recordings').resume,
 
       // "SIGN IN WITH GOOGLE" for a Google Drive connection a person signs in
       // to (routes/googleDrive.js, interviews/googleDrivePersonal.js): the
