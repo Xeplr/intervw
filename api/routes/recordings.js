@@ -248,4 +248,43 @@ async function videoSection(candidate, title) {
 }
 
 // module.exports = { watch: watch, watchCatalog: watchCatalog, play: play };
-module.exports = { watch: watch, watchCatalog: watchCatalog, play: play, videoSection: videoSection };
+// module.exports = { watch: watch, watchCatalog: watchCatalog, play: play, videoSection: videoSection };
+
+// ── A CANDIDATE'S RESUME, opened from the rollout's Results tab (2026-12-22) ──
+// A new tab cannot send the sign-in token either, so like a recording the
+// address is signed and short-lived: made by rolloutCandidates (signed in,
+// this company's rows) for the stored path of the details form's file, and
+// served inline here, so a PDF opens in the browser at once.
+// /api/resume-file/:token is PUBLIC (app.js publicPaths): the address is the key.
+function resumeLink(stored, mt) {
+  if (!stored) return '';
+  return '/api/resume-file/' + sign({ c: 'resume', f: String(stored), m: mt || {}, exp: Date.now() + PLAY_TTL_MS });
+}
+
+var resume = express.Router();
+var INLINE = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+
+resume.get('/:token', function(req, res) {
+  var p = verify(req.params.token);
+  if (!p || p.c !== 'resume' || !p.f) return res.status(403).send('This resume link has expired. Reload the page and open it again.');
+  interviews.runIn(p.m || {}, async function() {
+    try {
+      // xeplr's own file store: the path is resolved inside this company's folder only.
+      var file = await require('@xeplr/factory').stores().files.download(p.f);
+      var ext = require('path').extname(file.name || file.path).toLowerCase();
+      // ?download=1 ("Download resume"): saved, not shown.
+      // if (INLINE[ext] && !req.query.download) {
+      // Only Open resume (2026-12-22): a PDF or picture is always shown.
+      if (INLINE[ext]) {
+        res.setHeader('Content-Type', INLINE[ext]);
+        res.setHeader('Content-Disposition', 'inline; filename="' + String(file.name || 'resume' + ext).replace(/[^\w.\- ]/g, '_') + '"');
+        return fs.createReadStream(file.path).pipe(res);
+      }
+      res.download(file.path, file.name);   // a .doc / .docx: the browser cannot show it, so it downloads
+    } catch (err) {
+      res.status(err.status || 500).send(err.status === 404 ? 'This resume file is no longer there.' : 'Could not open the resume.');
+    }
+  });
+});
+
+module.exports = { watch: watch, watchCatalog: watchCatalog, play: play, videoSection: videoSection, resume: resume, resumeLink: resumeLink };
