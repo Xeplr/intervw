@@ -24,9 +24,19 @@ var TIMEZONE = 'Asia/Kolkata';
 var OFFSET_MINUTES = 330;          // IST = UTC+5:30, all year
 var MEETING_MINUTES = 30;          // how long the invite blocks in the calendar
 
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+
 /** "2027-01-05 11:00:00" / "2027-01-05T11:00" (IST, as typed) → the moment (a Date), or null. */
 function instantOf(value) {
-  if (value instanceof Date) return isNaN(value) ? null : value;
+  // if (value instanceof Date) return isNaN(value) ? null : value;
+  // A "timestamp without time zone" column comes back from Postgres as a Date
+  // built in the SERVER's own time zone (UTC on the live server). Its local
+  // parts are what the candidate typed (India time), so read those, never the
+  // Date as a moment — that showed 1:30 PM as 7:00 PM on a UTC server.
+  if (value instanceof Date) {
+    if (isNaN(value)) return null;
+    value = value.getFullYear() + '-' + pad(value.getMonth() + 1) + '-' + pad(value.getDate()) + ' ' + pad(value.getHours()) + ':' + pad(value.getMinutes());
+  }
   var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value || '').trim());
   if (!m) return null;
   var utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - OFFSET_MINUTES * 60 * 1000;

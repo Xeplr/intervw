@@ -10,6 +10,10 @@
 //     time, a save from the interview link are refused; the link's round stays;
 //   - Send Google Meet invite only once a time is chosen, a https:// link only;
 //     the email carries invite.ics for exactly that time (IST → UTC).
+// Runs with the clock on UTC, like the live server: Postgres hands a typed
+// time back as a Date in the server's own zone, and on 2026-12-23 that showed
+// 1:30 PM as 7:00 PM there while every test here (India time) passed.
+process.env.TZ = 'UTC';
 var { test, before, after } = require('node:test');
 var assert = require('node:assert/strict');
 var fs = require('node:fs');
