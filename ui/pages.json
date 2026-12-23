@@ -61,10 +61,6 @@
       "screen": "interview_rollout_view"
     },
     {
-      "path": "/interview-rollouts/:id/rounds",
-      "screen": "interview_rollout_rounds"
-    },
-    {
       "path": "/team",
       "menu": "Team",
       "screen": "team_member_list"

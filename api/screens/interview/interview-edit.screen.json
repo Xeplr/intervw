@@ -323,7 +323,7 @@
       "id": "nextInterviewId",
       "type": "dropdown",
       "x": 0.04,
-      "y": 1.0,
+      "y": 1,
       "w": 0.92,
       "h": 0.08,
       "z": 14,
@@ -334,7 +334,8 @@
         "data": {
           "source": "table",
           "table": "interviews"
-        }
+        },
+        "hidden": true
       },
       "step": {
         "of": "stepper",

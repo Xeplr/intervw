@@ -1,0 +1,142 @@
+{
+  "kind": "xeplr-screen",
+  "version": 1,
+  "id": "interview_slot_edit",
+  "name": "Choose your interview time",
+  "units": "fraction",
+  "aspect": 1,
+  "width": 800,
+  "nodes": [
+    {
+      "id": "label",
+      "type": "label",
+      "x": 0.04,
+      "y": 0.04,
+      "w": 0.92,
+      "h": 0.07,
+      "z": 1,
+      "props": {
+        "text": "Choose your interview time",
+        "variant": "heading"
+      }
+    },
+    {
+      "id": "intro",
+      "type": "label",
+      "x": 0.04,
+      "y": 0.11,
+      "w": 0.92,
+      "h": 0.06,
+      "z": 6,
+      "props": {
+        "text": "Pick the date and time that suit you for the live interview on Google Meet. We will email you the Meet link and a calendar invite for that time.",
+        "variant": "text"
+      }
+    },
+    {
+      "id": "inviteId",
+      "type": "dropdown",
+      "x": 0.04,
+      "y": 0.54,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 2,
+      "props": {
+        "label": "Interview round",
+        "placeholder": "Select…",
+        "data": {
+          "source": "table",
+          "table": "interview_invites"
+        },
+        "name": "inviteId",
+        "hidden": true
+      }
+    },
+    {
+      "id": "candidateId",
+      "type": "dropdown",
+      "x": 0.04,
+      "y": 0.66,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 3,
+      "props": {
+        "label": "Candidate",
+        "placeholder": "Select…",
+        "data": {
+          "source": "table",
+          "table": "candidates"
+        },
+        "name": "candidateId",
+        "hidden": true
+      }
+    },
+    {
+      "id": "preferredAt",
+      "type": "datetime",
+      "x": 0.04,
+      "y": 0.2,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 4,
+      "props": {
+        "label": "Preferred date and time (India time, IST)",
+        "name": "preferredAt",
+        "required": true
+      }
+    },
+    {
+      "id": "note",
+      "type": "textarea",
+      "x": 0.04,
+      "y": 0.32,
+      "w": 0.92,
+      "h": 0.18,
+      "z": 5,
+      "props": {
+        "label": "Anything we should know (optional)",
+        "name": "note",
+        "placeholder": "For example: I am free any time after 4 PM on weekdays.",
+        "validation": {
+          "maxLength": 500
+        }
+      }
+    },
+    {
+      "id": "token",
+      "type": "text",
+      "x": 0.04,
+      "y": 0.78,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 7,
+      "props": {
+        "label": "Link",
+        "name": "token",
+        "hidden": true,
+        "validation": {
+          "maxLength": 64
+        }
+      }
+    },
+    {
+      "id": "expiresAt",
+      "type": "datetime",
+      "x": 0.04,
+      "y": 0.9,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 8,
+      "props": {
+        "label": "Link valid until",
+        "name": "expiresAt",
+        "hidden": true
+      }
+    }
+  ],
+  "source": "interview_slots",
+  "events": {
+    "beforeSave": "ownInterviewSlot",
+    "afterSave": "interviewSlotChosen"
+  }
+}

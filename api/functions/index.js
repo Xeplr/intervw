@@ -49,6 +49,8 @@ var { register } = require('@xeplr/actions');
 require('../screens/interview/interview.functions');
 require('../screens/candidate/candidate.functions');
 require('../screens/candidate_profile/candidate-profile.functions');
+// The time a candidate chooses for a live interview (2026-12-23).
+require('../screens/interview_slot/interview-slot.functions');
 require('../screens/interview_rollout/interview-rollout.functions');
 require('../screens/interview_invite/interview-invite.functions');
 require('../screens/my_interview/my-interview.functions');

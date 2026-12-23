@@ -417,6 +417,31 @@ a.app-btn { display: inline-block; text-decoration: none; line-height: normal; }
 /* The details form before the video: one readable column, centred. */
 .app-interview-details { max-width: 860px; margin: 0 auto; }
 
+/* A live interview (Google Meet): choosing the time, then the thank-you card. */
+/* .app-interview-slot { max-width: 560px; margin: 0 auto; } */
+/* The form is drawn for 800px: a narrower box shrank its words (2026-12-23). */
+.app-interview-slot { max-width: 800px; margin: 0 auto; }
+.app-interview-slot.app-interview-done { max-width: 560px; }
+.app-interview-done {
+  margin-top: 8vh;
+  padding: 28px 28px 24px;
+  border: 1px solid var(--xeplr-border-primary);
+  border-radius: 14px;
+  background: var(--xeplr-bg-secondary);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.app-interview-done h1 { font-size: 24px; margin: 0 0 12px; }
+.app-interview-done p { margin: 0 0 12px; color: var(--xeplr-text-secondary, var(--xeplr-text-primary)); }
+.app-interview-done-time {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--xeplr-accent) !important;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--xeplr-bg-primary);
+}
+
 /* The candidate's recording, above their form (pages/RecordingPlayer.jsx):
    the same 800px column as the form, theme colours only. */
 .app-recording {
@@ -505,6 +530,8 @@ a.app-btn { display: inline-block; text-decoration: none; line-height: normal; }
   .app-recording-what { white-space: normal; }
   .main { padding: 16px 12px; }
   .app-interview { padding: 16px 12px; }
+  .app-interview-done { margin-top: 16px; padding: 20px 16px; }
+  .app-interview-done h1 { font-size: 21px; }
   .app-page h1 { font-size: 22px; }
   .app-welcome h1 { font-size: 24px; }
 

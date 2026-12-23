@@ -1,0 +1,56 @@
+{
+  "entity": "interview slot",
+  "columns": 1,
+  "fields": [
+    {
+      "label": "Interview round",
+      "name": "inviteId",
+      "type": "dropdown",
+      "table": "interview_invites",
+      "hidden": true
+    },
+    {
+      "label": "Candidate",
+      "name": "candidateId",
+      "type": "dropdown",
+      "table": "candidates",
+      "hidden": true
+    },
+    {
+      "label": "Preferred date and time (India time, IST)",
+      "name": "preferredAt",
+      "type": "datetime",
+      "required": true,
+      "width": "full"
+    },
+    {
+      "label": "Anything we should know (optional)",
+      "name": "note",
+      "type": "textarea",
+      "placeholder": "For example: I am free any time after 4 PM on weekdays.",
+      "validation": {
+        "maxLength": 500
+      },
+      "width": "full"
+    },
+    {
+      "label": "Link",
+      "name": "token",
+      "type": "text",
+      "hidden": true,
+      "validation": {
+        "maxLength": 64
+      }
+    },
+    {
+      "label": "Link valid until",
+      "name": "expiresAt",
+      "type": "datetime",
+      "hidden": true
+    }
+  ],
+  "listColumns": [
+    "candidateId",
+    "preferredAt"
+  ]
+}

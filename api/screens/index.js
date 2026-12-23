@@ -41,6 +41,10 @@ module.exports = {
     // candidate; routes/candidateForm.js), shown on their page.
     require('./candidate_profile/candidate-profile-edit.screen.json'),
     require('./candidate_profile/candidate-profile-list.screen.json'),
+    // The time a candidate chooses for a live interview on Google Meet (2026-12-23),
+    // from their link (routes/candidateForm.js) instead of the video.
+    require('./interview_slot/interview-slot-edit.screen.json'),
+    require('./interview_slot/interview-slot-list.screen.json'),
     require('./candidate/candidate-edit.screen.json'),
     require('./candidate/candidate-list.screen.json'),
     // An interview sent to many candidates at once (2026-12-15): each gets a
@@ -49,7 +53,9 @@ module.exports = {
     require('./interview_rollout/interview-rollout-list.screen.json'),
     require('./interview_rollout/interview-rollout-view.screen.json'),
     // The "Other rounds" popup a rollout's button opens (2026-12-22): its later rounds.
-    require('./interview_rollout/interview-rollout-rounds.screen.json'),
+    // Removed 2026-12-23 (the person): Next round no longer sends another interview, so a
+    // rollout has no later rounds to choose — the slot email instead (interview_slot).
+    // require('./interview_rollout/interview-rollout-rounds.screen.json'),
     // A candidate's result, given after watching the video (the rollout's Results tab).
     // require('./candidate_result/candidate-result.screen.json'),
     // Rounds (2026-12-15): each interview sent to a candidate is an INVITE with its
@@ -76,6 +82,7 @@ module.exports = {
     require('./interview_question/interview-question.model'),
     require('./candidate/candidate.model'),
     require('./candidate_profile/candidate-profile.model'),
+    require('./interview_slot/interview-slot.model'),
     require('./interview_rollout/interview-rollout.model'),
     require('./interview_invite/interview-invite.model'),
     require('./team_member/team-member.model')

@@ -29,10 +29,18 @@ var router = express.Router();
 // one thing looked up across companies.
 router.param('token', function(req, res, next, token) {
   if (!interviews.TOKEN_RE.test(String(token))) return next();
+  // interviews.candidateByToken(token).then(function(candidate) {
+  //   if (!candidate) return next();
+  //   interviews.runIn(candidate, next);
+  // }, next);
+  // Or the next round's time link (interview_slots, 2026-12-23): same address, its own token.
   interviews.candidateByToken(token).then(function(candidate) {
-    if (!candidate) return next();
-    interviews.runIn(candidate, next);
-  }, next);
+    if (candidate) return interviews.runIn(candidate, next);
+    return interviews.slotByToken(token).then(function(slot) {
+      if (!slot) return next();
+      interviews.runIn(slot, next);
+    });
+  }).catch(next);
 });
 
 var WORDS = {
@@ -105,9 +113,64 @@ async function detailsFor(session, interview) {
   };
 }
 
+// FIRST VERSION (2026-12-23 morning, replaced the same day — an interview with Round
+// type "Live on Google Meet"; the person: no interview to set, Next round asks directly):
+// /**
+//  * A LIVE INTERVIEW ON GOOGLE MEET (2026-12-23, approved): the interview's Round
+//  * type is "Live on Google Meet" — no questions, no video. The link shows
+//  * xeplr's "interview_slot_edit" screen as published: the candidate chooses the
+//  * date and time, saved through routes/candidateForm.js (this link's gate),
+//  * tied to this round by interview-slot.functions.js. Once chosen, the link
+//  * says the time they chose.
+//  */
+// function isLive(interview) { return Boolean(interview && interview.roundType === 'meet'); }
+// 
+// async function slotFor(session) {
+//   var published = await factory.stores().screens.published('interview_slot_edit');
+//   return {
+//     screen: published ? published.document : require('../screens/interview_slot/interview-slot-edit.screen.json'),
+//     params: { name: session.name || '', email: session.email || '' }
+//   };
+// }
+// 
+// async function chosenFor(session) {
+//   var slot = await factory.table('interview_slots').where({ inviteId: session.id }).orderBy('recordCreatedDate', 'desc').first('preferredAt');
+//   return slot ? require('../interviews/calendarInvite').shownAt(slot.preferredAt) : '';
+// }
+
+/**
+ * THE NEXT ROUND'S TIME (2026-12-23, approved): "Next round" on a round sends
+ * a link of its own (interview_slots.token, the same /interview/<token>
+ * address). It shows xeplr's "interview_slot_edit" screen as published, with
+ * the slot's id as the record: the candidate chooses the date and time, saved
+ * through routes/candidateForm.js (this link's gate) and checked by
+ * interview-slot.functions.js. Once chosen, the link says the time chosen.
+ */
+async function slotSession(slot) {
+  var invite = await factory.table('interview_invites').where({ id: slot.inviteId }).first('interviewId');
+  var interview = invite ? await factory.table('interviews').where({ id: invite.interviewId }).first('name') : null;
+  var out = { who: slot.name, interview: (interview && interview.name) || 'your next interview', live: true };
+  var state = interviews.slotState(slot);
+  if (state === 'done') return Object.assign(out, { chosen: require('../interviews/calendarInvite').shownAt(slot.preferredAt) });
+  if (state !== 'open') throw refused(state);
+  var published = await factory.stores().screens.published('interview_slot_edit');
+  return Object.assign(out, { slot: {
+    screen: published ? published.document : require('../screens/interview_slot/interview-slot-edit.screen.json'),
+    params: { name: slot.name || '', email: slot.email || '' },
+    record: { id: slot.id }
+  } });
+}
+
 router.get('/:token', async function(req, res) {
   try {
+    var slotLink = await interviews.slotByToken(req.params.token);
+    if (slotLink) return res.json(await slotSession(slotLink));
     var s = await load(req);
+    // if (isLive(s.interview)) {
+    //   if (s.state === 'done') return res.json({ who: s.candidate.name, interview: s.interview.name, live: true, chosen: await chosenFor(s.candidate) });
+    //   if (s.state !== 'open') throw refused(s.state);
+    //   return res.json({ who: s.candidate.name, interview: s.interview.name, live: true, slot: await slotFor(s.candidate) });
+    // }
     if (s.state !== 'open') throw refused(s.state);
     // var questions = await interviews.questionsOf(s.interview.id);
     var questions = await interviews.questionsOf(s.interview.id, s.candidate);   // + the candidate's extra questions (rollout)
@@ -126,6 +189,8 @@ router.get('/:token', async function(req, res) {
 router.post('/:token/start', async function(req, res) {
   try {
     var s = await load(req);
+    // A live interview has no video to record (2026-12-23).
+    // if (isLive(s.interview)) { var no = interviews.httpError(409, 'This interview is live on Google Meet — there is nothing to record here.', 'LIVE_INTERVIEW'); no.fatal = true; throw no; }
     if (s.state !== 'open') throw refused(s.state);
     await interviews.start(s.candidate, { mimeType: req.body && req.body.mimeType, userAgent: req.get('user-agent') });
     res.json({ ok: true });
