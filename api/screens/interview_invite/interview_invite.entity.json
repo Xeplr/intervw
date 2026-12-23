@@ -61,6 +61,26 @@
       "name": "status"
     },
     {
+      "label": "Next round time",
+      "name": "slotStatus",
+      "type": "dropdown",
+      "hidden": true,
+      "options": [
+        {
+          "id": "asked",
+          "name": "Asked for a time"
+        },
+        {
+          "id": "chosen",
+          "name": "Time chosen"
+        },
+        {
+          "id": "sent",
+          "name": "Meet invite sent"
+        }
+      ]
+    },
+    {
       "label": "Recording",
       "name": "storageStatus",
       "type": "dropdown",

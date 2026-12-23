@@ -438,6 +438,37 @@
           "maxLength": 4000
         }
       }
+    },
+    {
+      "id": "slotStatus",
+      "type": "dropdown",
+      "x": 0.04,
+      "y": 2.97,
+      "w": 0.92,
+      "h": 0.08,
+      "z": 23,
+      "props": {
+        "label": "Next round time",
+        "name": "slotStatus",
+        "hidden": true,
+        "data": {
+          "source": "static",
+          "options": [
+            {
+              "id": "asked",
+              "name": "Asked for a time"
+            },
+            {
+              "id": "chosen",
+              "name": "Time chosen"
+            },
+            {
+              "id": "sent",
+              "name": "Meet invite sent"
+            }
+          ]
+        }
+      }
     }
   ],
   "source": "interview_invites"

@@ -18,6 +18,10 @@ var email = require('@xeplr/email');
 var REJECTION_EMAIL = 'Rejection';
 // A Selected candidate's in-person interview (2026-12-22): migrations-email/hirix_email_0004.
 var OFFICE_EMAIL = 'Office interview';
+// A live interview on Google Meet (2026-12-23): after the candidate chose a time, the Meet
+// link + a calendar invite (migrations-email/hirix_email_0006, interviews/calendarInvite.js).
+var MEET_EMAIL = 'Google Meet interview';
+var calendarInvite = require('../../interviews/calendarInvite');
 
 // Written by the server only — the recorder, the storage, these functions.
 // The form loads them (hidden) and sends them back; a save never changes them.
@@ -204,6 +208,10 @@ var EVENT_WORDS = {
   'remind-failed': function(d) { return '⚠ The reminder email was not sent' + (d && d.reason ? ': ' + d.reason : ''); },
   'rejection-sent': function(d) { return 'Rejection email sent' + (d && d.by ? ' (by ' + d.by + ')' : ''); },
   'office-interview-sent': function(d) { return 'Office interview email sent' + (d && d.date ? ' — ' + d.date + (d.time ? ', ' + d.time : '') : '') + (d && d.venue ? ' at ' + d.venue : '') + (d && d.by ? ' (by ' + d.by + ')' : ''); },
+  // A live interview on Google Meet (2026-12-23).
+  'slot-asked': function(d) { return 'Next round: email sent to choose the interview time' + (d && d.by ? ' (by ' + d.by + ')' : ''); },
+  'slot-chosen': function(d) { return 'Chose the interview time: ' + (d && d.at || '') + (d && d.note ? ' — “' + d.note + '”' : ''); },
+  'meet-invite-sent': function(d) { return 'Google Meet invite sent' + (d && d.at ? ' — ' + d.at : '') + (d && d.by ? ' (by ' + d.by + ')' : ''); },
   'send-again': function(d) { return 'Sending the recording again' + (d && d.by ? ' (' + d.by + ')' : ''); },
   result: function(d) { return 'Result: ' + (d && d.result) + (d && d.by ? ' (by ' + d.by + ')' : '') + (d && d.note ? ' — ' + d.note : ''); }
 };
@@ -230,7 +238,9 @@ register({
         kind: 'event',
         text: say ? say(d, q && q.length > 120 ? q.slice(0, 117) + '…' : q) : e.kind,
         at: when(e.recordCreatedDate),
-        sub: e.atMs !== null && e.atMs !== undefined && ['stored', 'store-failed', 'compressed', 'compress-failed'].indexOf(e.kind) === -1 ? clock(e.atMs) + ' into the video' : undefined
+        // sub: e.atMs !== null && e.atMs !== undefined && ['stored', 'store-failed', 'compressed', 'compress-failed'].indexOf(e.kind) === -1 ? clock(e.atMs) + ' into the video' : undefined
+        // A live interview's entries are not in any video (2026-12-23).
+        sub: e.atMs !== null && e.atMs !== undefined && ['stored', 'store-failed', 'compressed', 'compress-failed', 'slot-asked', 'slot-chosen', 'meet-invite-sent'].indexOf(e.kind) === -1 ? clock(e.atMs) + ' into the video' : undefined
       };
     });
   }
@@ -246,13 +256,16 @@ register({
       { value: 'retry_upload', label: 'Send the recording again' },
       { value: 'new_link', label: 'New link — another attempt' },
       { value: 'send_rejection', label: 'Send the rejection email' },
-      { value: 'send_office_interview', label: 'Invite to an office interview' }
+      { value: 'send_office_interview', label: 'Invite to an office interview' },
+      { value: 'send_meet_invite', label: 'Send the Google Meet invite' }
     ] },
     { name: 'note', type: 'string' },
     // The office interview's day, time and place, typed when the button is pressed (2026-12-22).
     { name: 'interviewDate', type: 'string' },
     { name: 'interviewTime', type: 'string' },
-    { name: 'venue', type: 'string' }
+    { name: 'venue', type: 'string' },
+    // The Google Meet link, pasted when the Meet invite is sent (2026-12-23).
+    { name: 'meetLink', type: 'string' }
   ],
   execute: async function(o) {
     var input = o.input;
@@ -343,6 +356,50 @@ register({
       await interviews.addEvent(c.id, 'office-interview-sent', null, { by: by, to: c.email, date: shown, time: at, venue: place, note: said2 || undefined });
       return { message: 'Office interview email sent to ' + c.name + ' (' + c.email + ') — ' + shown + ', ' + at + '.' };
     }
+    // THE GOOGLE MEET INVITE (2026-12-23): a live interview's candidate chose a
+    // time (interview_slots, from their link). The recruiter pastes the Meet
+    // link; the "Google Meet interview" email goes with a calendar invite
+    // (invite.ics, interviews/calendarInvite.js — custom code, xeplr has no
+    // calendar invite) for exactly that time. Pressed again (a new link), it
+    // goes again, as an update of the same calendar entry.
+    if (input.do === 'send_meet_invite') {
+      if (c.slotStatus !== 'chosen' && c.slotStatus !== 'sent') system.reject('The candidate has not chosen a time yet.');
+      if (!c.email) system.reject('This candidate has no email address.');
+      var meet = String(input.meetLink || '').trim();
+      if (!/^https:\/\/\S+$/i.test(meet) || meet.length > 500) system.reject('Paste the Google Meet link — it starts with https://');
+      var slot = await factory.table('interview_slots').where({ inviteId: c.id }).orderBy('recordCreatedDate', 'desc').first();
+      if (!slot || !calendarInvite.instantOf(slot.preferredAt)) system.reject('The candidate has not chosen a time yet.');
+      var provider3 = String(process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+      if (provider3 === 'smtp' && !(process.env.SMTP_HOST && process.env.SMTP_FROM)) system.reject('Email is not set up yet — a Super Admin fills in the mail server in App settings');
+      var company3 = (system.tenant && system.tenant.mtId1) || c.mtId1 || null;
+      var store3 = await email.initTemplates();
+      if (!(await store3.get(MEET_EMAIL, company3 || null))) system.reject('The email "' + MEET_EMAIL + '" no longer exists — add it again in Email templates');
+      var job3 = await interviews.interviewById(c.interviewId);
+      var firm3 = company3 ? await system.knex('companies').where({ id: company3 }).first('name') : null;
+      var from3 = (firm3 && firm3.name) || 'The hiring team';
+      var words = calendarInvite.wordsOf(slot.preferredAt);
+      var said3 = input.note ? String(input.note).slice(0, 2000) : '';
+      var mail3 = await email.renderTemplate(MEET_EMAIL, {
+        name: c.name, companyName: from3, interviewName: (job3 && job3.name) || 'the role',
+        date: words.date, time: words.time, meetLink: meet, note: said3
+      }, { mtId1: company3, strict: false });
+      var sentBefore = await interviews.scoped(system.knex('interview_events')).where({ inviteId: c.id, kind: 'meet-invite-sent' }).count({ n: '*' }).first();
+      var ics = calendarInvite.writeInvite(c.id, {
+        start: slot.preferredAt,
+        title: ((job3 && job3.name) || 'Interview') + ' — ' + from3,
+        description: 'Live interview with ' + from3 + '.\nJoin Google Meet: ' + meet + (said3 ? '\n\n' + said3 : ''),
+        meetLink: meet,
+        attendee: { name: c.name, email: c.email },
+        organizer: { name: from3 + ' Hiring Team' },
+        sequence: Number(sentBefore && sentBefore.n) || 0
+      });
+      var res3 = await runAction(builtins.sendEmail, { to: [c.email], subject: mail3.subject, html: mail3.html, attachments: [{ filename: 'invite.ics', path: ics }] });
+      if (res3.status !== 'success') system.reject('The Google Meet invite could not be sent: ' + ((res3.error && res3.error.message) || 'the mail server refused it'));
+      await system.db('interview_invites').where({ id: c.id }).update({ slotStatus: 'sent', recordModifiedDate: new Date() });
+      await interviews.addEvent(c.id, 'meet-invite-sent', null, { by: by, to: c.email, at: calendarInvite.shownAt(slot.preferredAt), meetLink: meet, note: said3 || undefined });
+      await interviews.touchCandidate(c.candidateId);
+      return { message: 'Google Meet invite sent to ' + c.name + ' (' + c.email + ') — ' + calendarInvite.shownAt(slot.preferredAt) + '.' };
+    }
     system.reject('Unknown action');
   }
 });
@@ -383,14 +440,20 @@ register({
     // return { message: c.name + ': ' + (RESULT_WORDS[input.result] || input.result) };
     // "Next round" sends the interview's next round at once, when it names one (2026-12-22).
     var said = c.name + ': ' + (RESULT_WORDS[input.result] || input.result);
+    // if (input.result === 'next_round') {
+    //   var next = await require('../interview_rollout/interview-rollout.functions').sendNextRound(c, system);
+    //   if (next.sent) {
+    //     said += ' — "' + next.name + '" sent to them';
+    //     await interviews.addEvent(c.id, 'next-round-sent', null, { by: by, interview: next.name });
+    //   } else if (next.said) {
+    //     said += ' — ' + next.said;
+    //   }
+    // }
+    // NEXT ROUND = A LIVE INTERVIEW ON GOOGLE MEET (2026-12-23, the person): no next
+    // interview to set — the candidate gets the "Choose interview slot" email at once.
     if (input.result === 'next_round') {
-      var next = await require('../interview_rollout/interview-rollout.functions').sendNextRound(c, system);
-      if (next.sent) {
-        said += ' — "' + next.name + '" sent to them';
-        await interviews.addEvent(c.id, 'next-round-sent', null, { by: by, interview: next.name });
-      } else if (next.said) {
-        said += ' — ' + next.said;
-      }
+      var ask = await require('../interview_slot/interview-slot.functions').askForSlot(c, system);
+      said += ask.sent ? ' — email sent to choose the interview time' : ' — ' + ask.said;
     }
     return { message: said };
   }
@@ -410,6 +473,7 @@ register({
     var interview = c.interviewId ? await interviews.interviewById(c.interviewId) : null;
     var rollout = c.rolloutId ? await factory.table('interview_rollouts').where({ id: c.rolloutId }).first() : null;
     var failed = rollout && rollout.notSent && String(rollout.notSent).indexOf('<' + c.email + '>') !== -1;
+    // var STATUS = { invited: ['Pending — not given yet', 'muted'], started: ['Giving it now', 'accent'], completed: ['Finished', 'success'], ended_early: ['Ended early', 'warning'] };
     var STATUS = { invited: ['Pending — not given yet', 'muted'], started: ['Giving it now', 'accent'], completed: ['Finished', 'success'], ended_early: ['Ended early', 'warning'] };
     var st = STATUS[c.status] || [c.status || '', 'muted'];
     var rows = [
@@ -424,6 +488,16 @@ register({
       var res = RES[c.result || 'pending'] || [c.result, 'muted'];
       rows.push({ label: 'Result', text: res[0], tone: res[1] });
       rows.push({ label: 'Feedback', text: c.feedback || '' });
+    }
+    // THE NEXT ROUND'S TIME (2026-12-23): after Next round, the time they chose
+    // for the live interview on Google Meet, and what they wrote.
+    if (c.slotStatus) {
+      var slot = await factory.table('interview_slots').where({ inviteId: c.id }).orderBy('recordCreatedDate', 'desc').first();
+      var NEXT = { asked: ['Email sent — waiting for them to choose a time', 'muted'], chosen: ['Time chosen — send the Google Meet invite', 'accent'], sent: ['Google Meet invite sent', 'success'] };
+      var nx = NEXT[c.slotStatus] || [c.slotStatus, 'muted'];
+      rows.push({ label: 'Next round', text: nx[0], tone: nx[1] });
+      if (slot && slot.preferredAt) rows.push({ label: 'Time they chose', text: calendarInvite.shownAt(slot.preferredAt), tone: 'accent' });
+      if (slot && slot.note) rows.push({ label: 'Their note', text: slot.note });
     }
     // return { sections: [
     //   { kind: 'header', title: c.name, sub: interview ? interview.name : '' },

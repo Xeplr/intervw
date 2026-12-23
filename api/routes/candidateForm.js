@@ -25,6 +25,11 @@ var interviews = require('../interviews');
 
 var FORM = 'candidate_profile_edit';
 var ALLOWED = [factory.formApiName(factory.API_NAMES.saveRecord, FORM)];
+// THE NEXT ROUND'S TIME (2026-12-23, approved): a time link (interview_slots.token)
+// allows ONE thing — saving its own interview_slot record (the date and time),
+// checked by interview-slot.functions.js (ownInterviewSlot).
+var SLOT_FORM = 'interview_slot_edit';
+var SLOT_ALLOWED = [factory.formApiName(factory.API_NAMES.saveRecord, SLOT_FORM)];
 // STRAIGHT TO S3 (2026-12-16, approved): the recorder of the "interview_session"
 // screen asks @xeplr/factory's own POST /factory/upload-link/interview_session
 // for a signed link (its uploadFrom, interviewUploadLink in functions/index.js).
@@ -46,6 +51,15 @@ var router = express.Router();
 router.use('/:token', async function(req, res, next) {
   try {
     var candidate = await interviews.candidateByToken(req.params.token);
+    var slot = candidate ? null : await interviews.slotByToken(req.params.token);
+    if (slot) {
+      return await interviews.runIn(slot, async function() {
+        if (interviews.slotState(slot) !== 'open') return res.status(409).json({ code: 409, message: 'This link can no longer be used.', dataArray: [] });
+        req.user = { id: slot.candidateId, name: slot.name, email: slot.email, slotLink: true, slotId: slot.id, candidateId: slot.candidateId };
+        req.access = { roles: [], apis: SLOT_ALLOWED.slice() };
+        forms()(req, res, next);
+      });
+    }
     if (!candidate) return res.status(404).json({ code: 404, message: 'This interview link is not valid.', dataArray: [] });
     // The interview is read inside the candidate's company: interviewById is scoped.
     await interviews.runIn(candidate, async function() {

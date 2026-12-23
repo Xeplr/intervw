@@ -720,6 +720,9 @@ async function roundRows(ctx, ivId, order) {
       if (p.result === 'next_round' && nextSent[p.candidateId]) res = { text: 'Next round · sent', tone: res.tone };
       // A Selected candidate sent the office interview email (candidateAction, 2026-12-22).
       if (p.result === 'selected' && officeSent[p.id]) res = { text: 'Selected · Office interview sent', tone: res.tone };
+      // Next round = a live interview on Google Meet (2026-12-23): where its time stands.
+      var NEXT_TIME = { asked: 'Next round · Choosing time', chosen: 'Next round · Time chosen', sent: 'Next round · Meet invite sent' };
+      if (p.result === 'next_round' && NEXT_TIME[p.slotStatus]) res = { text: NEXT_TIME[p.slotStatus], tone: res.tone };
       var hasVideo = (p.status === 'completed' || p.status === 'ended_early') && origin;
       var f = profileOf[p.candidateId] || {};
       return {

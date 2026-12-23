@@ -208,6 +208,30 @@ async function candidateByToken(token) {
   return asSession(invite, person);
 }
 
+/**
+ * THE NEXT ROUND'S TIME (2026-12-23): "Next round" asks the candidate to choose
+ * the date and time of a live interview on Google Meet — an interview_slots row
+ * with its own link (token), for the round they were given Next round on. The
+ * same link address as an interview (INTERVIEW_LINK_URL/<token>); the token
+ * finds the company (unscoped, like candidateByToken). With the candidate's
+ * name and email, and mtId1 for runIn.
+ */
+async function slotByToken(token) {
+  if (!TOKEN_RE.test(String(token || ''))) return null;
+  var k = await knex();
+  var slot = await k('interview_slots').where({ token: token, isActive: true }).first();
+  if (!slot) return null;
+  var person = await k('candidates').where({ id: slot.candidateId, mtId1: slot.mtId1 }).first('name', 'email');
+  return Object.assign({}, slot, { name: person ? person.name : '', email: person ? person.email : '' });
+}
+
+/** What a time link can do now: 'open' (choose), 'done' (chosen), 'expired'. */
+function slotState(slot) {
+  if (slot.preferredAt) return 'done';
+  if (slot.expiresAt && new Date(slot.expiresAt).getTime() < Date.now()) return 'expired';
+  return 'open';
+}
+
 async function interviewById(id) {
   if (!id) return null;
   var k = await knex();
@@ -710,6 +734,8 @@ module.exports = {
   interviewById: interviewById,
   questionsOf: questionsOf,
   linkState: linkState,
+  slotByToken: slotByToken,
+  slotState: slotState,
   addEvent: addEvent,
   eventsOf: eventsOf,
   eventCount: eventCount,

@@ -39,10 +39,11 @@ export default function ViewInterviewRollout() {
       // "Other rounds" opens its own page (2026-12-22).
       // onButtonDone={({ button }) => { if (button && button.id === 'otherRounds') navigate('/interview-rollouts/' + id + '/rounds') }}
       // "Choose round" (2026-12-22): Round 2, 3… open the Other rounds page; Round 1 stays here.
-      onButtonDone={({ button, result }) => {
-        const go = result && (result.go || (result.output && result.output.go))
-        if (button && (button.id === 'otherRounds' || (button.id === 'chooseRound' && go === 'later'))) navigate('/interview-rollouts/' + id + '/rounds')
-      }}
+      // Removed 2026-12-23 with the rounds page (Next round = the slot email now):
+      // onButtonDone={({ button, result }) => {
+      //   const go = result && (result.go || (result.output && result.output.go))
+      //   if (button && (button.id === 'otherRounds' || (button.id === 'chooseRound' && go === 'later'))) navigate('/interview-rollouts/' + id + '/rounds')
+      // }}
     />
   )
 }

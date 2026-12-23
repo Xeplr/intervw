@@ -82,7 +82,8 @@
             "variant": "default",
             "ask": {
               "title": "Mark as “Next round”?",
-              "note": "Feedback (optional)"
+              "note": "Feedback (optional)",
+              "message": "Email template: Choose interview slot"
             },
             "pressedWhen": [
               {
@@ -271,6 +272,39 @@
                 "field": "result",
                 "op": "eq",
                 "value": "selected"
+              }
+            ]
+          },
+          {
+            "id": "sendMeetInvite",
+            "label": "Send Google Meet invite",
+            "action": "candidateAction",
+            "params": {
+              "do": "send_meet_invite"
+            },
+            "variant": "primary",
+            "ask": {
+              "title": "Send the Google Meet invite",
+              "message": "Email template: \"Google Meet interview\" (Email templates). A calendar invite for the time they chose is attached.",
+              "columns": 1,
+              "fields": [
+                {
+                  "name": "meetLink",
+                  "label": "Google Meet link",
+                  "type": "text",
+                  "required": true
+                }
+              ]
+            },
+            "when": [
+              {
+                "field": "slotStatus",
+                "op": "notEmpty"
+              },
+              {
+                "field": "slotStatus",
+                "op": "neq",
+                "value": "asked"
               }
             ]
           }

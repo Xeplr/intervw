@@ -225,23 +225,6 @@
                 }
               ]
             }
-          },
-          {
-            "id": "chooseRound",
-            "label": "Choose round",
-            "action": "chooseRound",
-            "ask": {
-              "title": "Which round to show",
-              "fields": [
-                {
-                  "name": "round",
-                  "label": "Round",
-                  "type": "choice",
-                  "required": true,
-                  "optionsFrom": "roundChoices"
-                }
-              ]
-            }
           }
         ]
       }

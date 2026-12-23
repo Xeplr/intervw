@@ -137,7 +137,9 @@ test('an interview offers this company\'s emails; "Make a copy…" makes another
   // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
   // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Rejection']);
   // The "Office interview" email (hirix_email_0004_office_interview.sql) is a default too.
-  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
+  // "Choose interview slot" and "Google Meet interview" (hirix_email_0005, 0006: a live interview) are defaults too.
+  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Choose interview slot', 'Google Meet interview', 'Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
 
   var rows = await call('GET', '/rows/email_template_list');
   var invitation = rows.body.dataArray[0].rows.find(function(r) { return r.name === 'Interview invitation'; });
@@ -159,7 +161,9 @@ test('an interview offers this company\'s emails; "Make a copy…" makes another
   // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
   // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Rejection']);
   // The "Office interview" email (hirix_email_0004_office_interview.sql) is a default too.
-  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
+  // assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
+  // "Choose interview slot" and "Google Meet interview" (hirix_email_0005, 0006: a live interview) are defaults too.
+  assert.deepEqual(offered.body.dataArray.map(function(o) { return o.name; }), ['Campus invite', 'Choose interview slot', 'Google Meet interview', 'Interview invitation', 'Interview reminder', 'Office interview', 'Rejection']);
 
   var picked = await anInterview('Campus invite');
   var before = smtp.messages.length;

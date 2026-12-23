@@ -88,7 +88,9 @@ test('a company changes it in the designer: its own copy; every other company ke
   // The "Interview reminder" email (hirix_email_0003_reminder.sql) is a default too.
   // assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
   // The "Office interview" email (hirix_email_0004_office_interview.sql) is a default too.
-  assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['In-person interview with {{companyName}}', 'Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
+  // assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['In-person interview with {{companyName}}', 'Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}']);
+  // "Choose interview slot" and "Google Meet interview" (hirix_email_0005, 0006: a live interview) are defaults too.
+  assert.deepEqual(list.map(function(x) { return x.subject; }).sort(), ['Congratulations — choose a time for your next interview with {{companyName}}', 'In-person interview with {{companyName}}', 'Reminder: your interview with {{companyName}}', 'Your application with {{companyName}}', 'Your interview with {{companyName}}', 'Your interview with {{companyName}} — {{date}}, {{time}}']);
 });
 
 test('no company chosen, or no permission: refused before any template is read', async function(t) {

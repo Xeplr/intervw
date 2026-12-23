@@ -1,0 +1,42 @@
+{
+  "kind": "xeplr-screen",
+  "version": 1,
+  "id": "interview_slot_list",
+  "name": "Interview slots",
+  "units": "fraction",
+  "aspect": 1,
+  "width": 800,
+  "nodes": [
+    {
+      "id": "list",
+      "type": "list",
+      "x": 0.04,
+      "y": 0.04,
+      "w": 0.92,
+      "h": 0.8,
+      "z": 1,
+      "props": {
+        "title": "Interview slots",
+        "pageSize": 10,
+        "actions": [
+          "new",
+          "edit",
+          "delete"
+        ],
+        "openIn": "popup",
+        "editScreen": "interview_slot_edit",
+        "columns": [
+          {
+            "field": "candidateId",
+            "label": "Candidate"
+          },
+          {
+            "field": "preferredAt",
+            "label": "Preferred date and time (India time, IST)"
+          }
+        ]
+      }
+    }
+  ],
+  "source": "interview_slots"
+}

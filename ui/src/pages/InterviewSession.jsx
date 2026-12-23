@@ -26,6 +26,13 @@
 // /api/interview-form/<token> (api/routes/candidateForm.js) — the token in
 // that address is the key, so plain fetch is enough. Moving on after Save is
 // the form's front-end hook (save → super, then the video).
+//
+// THE NEXT ROUND'S TIME (2026-12-23): "Next round" sends a link of its own
+// (same address); the session says `live`. No
+// questions and no video: the page shows xeplr's "interview_slot_edit" screen
+// (`slot`), where the candidate chooses the date and time, saved the same way
+// as the details form (/api/interview-form/<token>). After Save — or when the
+// link is opened again — it says the time they chose (`chosen`).
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { FactoryScreen, FactoryHooks, createFactoryApi } from '@xeplr/ui-factory'
@@ -66,6 +73,18 @@ function json(body, signal) {
   return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }
 }
 
+/** The time chosen, said back: the session asked again after Save. */
+function ChosenTime({ who, interview, chosen }) {
+  return (
+    <div className="app-interview-slot app-interview-done">
+      <h1>Thank you{who ? ', ' + who : ''}!</h1>
+      <p>Your time for <strong>{interview}</strong> is noted:</p>
+      <p className="app-interview-done-time">{chosen || 'the time you chose'}</p>
+      <p>We will email you the Google Meet link and a calendar invite for this time. You can close this page.</p>
+    </div>
+  )
+}
+
 export default function InterviewSession() {
   const { token } = useParams()
   const [session, setSession] = useState(null)
@@ -95,6 +114,10 @@ export default function InterviewSession() {
     base: FORM_BASE + encodeURIComponent(token || '')
   }), [token])
   const detailsHooks = useMemo(() => new DetailsHooks(() => setDetailsSent(true)), [])
+  // A live interview: after the time is saved, the session again — it now says the time chosen.
+  const slotHooks = useMemo(() => new DetailsHooks(() => {
+    call(path).then(setSession, (e) => setError(e.message))
+  }), [path])
 
   if (error) {
     return (
@@ -104,6 +127,15 @@ export default function InterviewSession() {
     )
   }
   if (!session) return null
+  if (session.live) {
+    return (
+      <div className="app-page app-interview">
+        {session.slot
+          ? <div className="app-interview-slot"><FactoryScreen document={session.slot.screen} params={session.slot.params} record={session.slot.record || {}} {...detailsApi.screenProps} hooks={slotHooks} /></div>
+          : <ChosenTime who={session.who} interview={session.interview} chosen={session.chosen} />}
+      </div>
+    )
+  }
   // Their name is shown filled in (they may correct it); the email, given by
   // the link, is not asked at all ({params.email}).
   const details = session.details && !detailsSent
